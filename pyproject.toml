@@ -1,0 +1,38 @@
+[project]
+name = "wohnradius"
+version = "0.1.0"
+description = "Rank places to live by the commute to your workplace, on open data"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+  "numpy>=2",
+  "osmium>=4",
+  "pyproj>=3.6",
+  "pyvalhalla>=3.6",
+  "requests>=2.31",
+  "shapely>=2",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+wohnradius = "wohnradius.cli:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["wohnradius"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

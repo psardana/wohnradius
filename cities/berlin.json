@@ -1,0 +1,20 @@
+{
+  "name": "Berlin",
+  "centre": [52.5200, 13.4050],
+  "admin": {"name": "Berlin", "level": 4},
+  "state": "Berlin",
+  "holiday_region": "DE-BE",
+  "airport": [52.3667, 13.5033],
+  "osm_sources": ["brandenburg"],
+  "data_bbox": [12.15, 51.75, 14.66, 53.29],
+  "map_bounds": [12.4, 51.91, 14.41, 53.13],
+  "radius_km": 55,
+  "land_values": "berlin-brandenburg",
+  "examples": [
+    {"slug": "hauptbahnhof", "label": "Berlin central station", "lat": 52.5251, "lon": 13.3694},
+    {"slug": "adlershof", "label": "Adlershof science park", "lat": 52.4310, "lon": 13.5320},
+    {"slug": "alexanderplatz", "label": "Alexanderplatz", "lat": 52.5219, "lon": 13.4132},
+    {"slug": "potsdamer-platz", "label": "Potsdamer Platz", "lat": 52.5096, "lon": 13.3760},
+    {"slug": "ber-airport", "label": "Berlin Brandenburg Airport", "lat": 52.3647, "lon": 13.5097}
+  ]
+}

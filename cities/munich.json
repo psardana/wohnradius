@@ -1,0 +1,20 @@
+{
+  "name": "Munich",
+  "centre": [48.1372, 11.5755],
+  "admin": {"name": "München", "level": 6},
+  "state": "Bayern",
+  "holiday_region": "DE-BY",
+  "airport": [48.3538, 11.7861],
+  "osm_sources": ["bayern/oberbayern", "bayern/schwaben", "bayern/niederbayern"],
+  "data_bbox": [10.6, 47.55, 12.6, 48.75],
+  "map_bounds": [10.75, 47.6, 12.45, 48.7],
+  "radius_km": 55,
+  "land_values": null,
+  "examples": [
+    {"slug": "hauptbahnhof", "label": "Munich central station", "lat": 48.1402, "lon": 11.5600},
+    {"slug": "garching", "label": "Garching research campus", "lat": 48.2650, "lon": 11.6713},
+    {"slug": "werksviertel", "label": "Werksviertel, Ostbahnhof", "lat": 48.1245, "lon": 11.6075},
+    {"slug": "parkstadt-schwabing", "label": "Parkstadt Schwabing", "lat": 48.1790, "lon": 11.5960},
+    {"slug": "airport", "label": "Munich Airport", "lat": 48.3538, "lon": 11.7861}
+  ]
+}
