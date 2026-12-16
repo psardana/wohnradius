@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wohnradius: where to live near work</title>
+<meta name="description" content="Ranks the places around a German city by the real door-to-door commute to one workplace, plus shops, schools, nature and quiet. Built on open data.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" aria-label="Map of places and their commute"></div>
+<div class="top">
+  <select id="where" class="pill" aria-label="City and workplace"></select>
+  <div class="seg" role="group" aria-label="Rent or buy">
+    <button data-layer="rent" aria-pressed="true">Rent</button>
+    <button data-layer="buy" aria-pressed="false">Buy</button>
+  </div>
+</div>
+<section class="sheet" id="sheet" aria-label="Details">
+  <button class="grab" id="grab" aria-label="Resize panel"><i></i></button>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="body" id="body" tabindex="-1"></div>
+</section>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/pmtiles.js"></script>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
