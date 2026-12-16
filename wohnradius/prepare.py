@@ -72,13 +72,18 @@ def install_motis():
         )
     archive = core.DOWNLOADS / name
     download(MOTIS_URL.format(MOTIS_VERSION, name), archive)
-    folder.mkdir(parents=True, exist_ok=True)
+    part = folder.with_name("motis.part")
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir(parents=True)
     if name.endswith(".zip"):
         with zipfile.ZipFile(archive) as z:
-            z.extractall(folder)
+            z.extractall(part)
     else:
         with tarfile.open(archive) as t:
-            t.extractall(folder, filter="data")
+            t.extractall(part, filter="data")
+    if folder.exists():
+        raise Problem(f"{folder} exists but holds no MOTIS. Move it away and try again.")
+    part.rename(folder)
     say(f"MOTIS {MOTIS_VERSION} installed")
 
 
@@ -247,7 +252,7 @@ def prepare(cid, only_timetable=False):
         map_extract(c)
     timetable(c, refresh=only_timetable)
     if not only_timetable:
-        if not core.city_dir(cid, "osm", "rail.json.gz").exists():
+        if not core.city_dir(cid, "osm", "roads.json.gz").exists():
             say("reading places, shops, schools and nature from the map")
             say(str(osm.extract(c)))
         basemap(c)

@@ -4,6 +4,7 @@ import gzip
 import json
 import math
 import re
+import shutil
 
 import osmium
 import shapely
@@ -243,7 +244,9 @@ def extract(c):
         r["cls"] = sorted(r["cls"])
 
     folder = core.city_dir(c["id"], "osm")
-    folder.mkdir(parents=True, exist_ok=True)
+    part = folder.with_name("osm.part")
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir(parents=True)
     layers = {
         "places": places,
         "pois": pois,
@@ -254,8 +257,10 @@ def extract(c):
         "roads": roads,
     }
     for name, items in layers.items():
-        with gzip.open(folder / f"{name}.json.gz", "wt", encoding="utf-8") as f:
+        with gzip.open(part / f"{name}.json.gz", "wt", encoding="utf-8") as f:
             json.dump(items, f, ensure_ascii=False)
+    shutil.rmtree(folder, ignore_errors=True)
+    part.rename(folder)  # only a complete set gets the final name
     return {k: len(v) for k, v in layers.items()}
 
 

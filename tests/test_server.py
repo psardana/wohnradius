@@ -102,3 +102,22 @@ def test_the_demo_does_not_overwrite_a_strange_folder(home):
     (home / "precious").mkdir()
     with pytest.raises(core.Problem):
         site.demo("precious")
+
+
+def test_a_failed_demo_keeps_the_old_one(home):
+    old = home / "site"
+    old.mkdir()
+    (old / ".wohnradius-demo").touch()
+    with pytest.raises(core.Problem):
+        site.demo("site")
+    assert (old / ".wohnradius-demo").exists()
+
+
+def test_a_path_is_not_a_city(home):
+    (home / "web" / "x.json").write_text('{"name": "x"}')
+    with pytest.raises(core.Problem, match="Unknown city"):
+        core.city("../web/x")
+
+
+def test_oversized_bodies_are_refused(url):
+    assert call(url + "/api/pins", {"city": "munich", "address": "x" * 30000})[0] == 413

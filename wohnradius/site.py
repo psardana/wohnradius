@@ -107,8 +107,9 @@ def demo(target):
     if target.exists():
         if not (target / ".wohnradius-demo").exists():
             raise core.Problem(f"{target} exists and was not made by this command; choose another folder.")
-        shutil.rmtree(target)
-    data = target / "data"
+    part = target.with_name(target.name + ".part")  # an earlier demo stays until the new one is complete
+    shutil.rmtree(part, ignore_errors=True)
+    data = part / "data"
     made = 0
     for cid in core.city_ids():
         c = core.city(cid)
@@ -118,15 +119,18 @@ def demo(target):
             continue
         city_file(c, data, demo=True)
         made += sum(workplace_file(cid, w, data) for w in ready)
-        (target / "tiles").mkdir(exist_ok=True)
-        shutil.copy(core.WEB / "tiles" / f"{cid}.pmtiles", target / "tiles")
+        (part / "tiles").mkdir(exist_ok=True)
+        shutil.copy(core.WEB / "tiles" / f"{cid}.pmtiles", part / "tiles")
     if not made:
         raise core.Problem("No example workplace has been computed yet. Run: wohnradius examples <city>")
     index_file(data, demo=True)
     for item in core.WEB.iterdir():
         if item.name in ("data", "tiles") or item.name.startswith("."):
             continue
-        (shutil.copytree if item.is_dir() else shutil.copy)(item, target / item.name)
-    (target / ".nojekyll").touch()
-    (target / ".wohnradius-demo").touch()
+        (shutil.copytree if item.is_dir() else shutil.copy)(item, part / item.name)
+    (part / ".nojekyll").touch()
+    (part / ".wohnradius-demo").touch()
+    if target.exists():
+        shutil.rmtree(target)
+    part.rename(target)
     return target, made

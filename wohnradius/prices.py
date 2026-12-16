@@ -3,6 +3,7 @@ and figures you add yourself."""
 
 import csv
 import io
+import os
 import statistics
 import zipfile
 
@@ -41,7 +42,9 @@ def _census_cells():
         name = next(n for n in z.namelist() if n.endswith("100m-Gitter.csv"))
         with z.open(name) as f:
             cells = read_census(io.TextIOWrapper(f, encoding="utf-8-sig", newline=""))
-    np.savez_compressed(cached, cells=cells)
+    part = cached.with_name("census-rents.part.npz")
+    np.savez_compressed(part, cells=cells)
+    os.replace(part, cached)
     return cells
 
 
