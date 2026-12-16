@@ -1,0 +1,17 @@
+{
+  "name": "Stuttgart",
+  "centre": [48.7784, 9.1800],
+  "admin": {"name": "Stuttgart", "level": 6},
+  "state": "Baden-Württemberg",
+  "holiday_region": "DE-BW",
+  "osm_sources": ["baden-wuerttemberg"],
+  "data_bbox": [8.02, 48.01, 10.34, 49.55],
+  "map_bounds": [8.25, 48.16, 10.11, 49.39],
+  "radius_km": 55,
+  "land_values": null,
+  "examples": [
+    {"slug": "hauptbahnhof", "label": "Stuttgart central station", "lat": 48.7832, "lon": 9.1823},
+    {"slug": "vaihingen-campus", "label": "University campus, Vaihingen", "lat": 48.7450, "lon": 9.1050},
+    {"slug": "airport", "label": "Stuttgart Airport", "lat": 48.6905, "lon": 9.1930}
+  ]
+}

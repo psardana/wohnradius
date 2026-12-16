@@ -27,6 +27,7 @@ POI = {
     ("leisure", "playground"): "playground",
     ("leisure", "water_park"): "pool",
     ("amenity", "public_bath"): "pool",
+    ("amenity", "charging_station"): "charging",
 }
 # old buildings that give a centre its character; wayside crosses, memorials and boundary stones are left out
 HISTORIC = {
@@ -229,8 +230,8 @@ def extract(c):
             add_area(tags, o)
 
     for mode, ref, service, ways in routes:
-        if mode == "subway":
-            cls = "ubahn"
+        if mode == "subway" or (mode == "light_rail" and re.fullmatch(r"U\s?\d+", ref.strip())):
+            cls = "ubahn"  # some light rail, as in Stuttgart, runs as U lines
         elif re.fullmatch(r"S\s?\d+", ref.strip()):
             cls = "sbahn"
         elif service in ("long_distance", "high_speed", "night", "car", "tourism"):

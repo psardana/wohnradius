@@ -9,6 +9,7 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import time
 
@@ -17,8 +18,6 @@ import requests
 from . import core
 from .core import Problem
 
-PORT = int(os.environ.get("WOHNRADIUS_MOTIS_PORT", "8180"))
-URL = f"http://127.0.0.1:{PORT}"
 SNAP_M = 150
 TRANSFER_MARGIN_MIN = 3  # added at every change, because a timetable knows nothing about delays
 
@@ -36,9 +35,20 @@ def _pidfile():
     return core.DATA / "motis.pid"
 
 
+def _url():
+    m = core.load_json(_pidfile()) or {}
+    return f"http://127.0.0.1:{m.get('port', 8180)}"
+
+
+def _free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 def _answers():
     try:
-        return requests.get(URL + "/", timeout=3).status_code < 500
+        return requests.get(_url() + "/", timeout=3).status_code < 500
     except requests.RequestException:
         return False
 
@@ -62,13 +72,15 @@ def start_motis(cid, wait=180):
     if running_city() == cid and _answers():
         return
     stop_motis()
-    if _answers():
-        raise Problem(f"Port {PORT} is in use by another program. Set WOHNRADIUS_MOTIS_PORT to a free one.")
+    port = _free_port()
+    for config in (folder / "config.yml", folder / "data" / "config.yml"):  # the server reads the copy its import made
+        if config.exists():
+            config.write_text(re.sub(r"(?m)^  port: \d+$", f"  port: {port}", config.read_text()))
     with open(folder / "server.log", "w") as log:
         p = subprocess.Popen(
             [motis_binary(), "server"], cwd=folder, stdout=log, stderr=subprocess.STDOUT, start_new_session=True
         )
-    core.save_json({"pid": p.pid, "city": cid}, _pidfile())
+    core.save_json({"pid": p.pid, "city": cid, "port": port}, _pidfile())
     for _ in range(wait):
         if p.poll() is not None:
             raise Problem(f"The timetable router stopped while starting; see {folder / 'server.log'}")
@@ -122,9 +134,10 @@ def failures():
 
 
 def _get(path, **params):
+    url = _url()
     for attempt in range(3):
         try:
-            r = _session.get(URL + path, params=params, timeout=60)
+            r = _session.get(url + path, params=params, timeout=60)
             if r.status_code == 200:
                 return r.json()
         except (requests.RequestException, ValueError):

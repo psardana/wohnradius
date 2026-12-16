@@ -7,12 +7,16 @@ from . import core, osm, prices
 from .commute import LOCAL_FACTOR, PARK_MIN, base
 from .routing import TRANSFER_MARGIN_MIN
 
+OPEN_PRICES = {"rent", "rent_flats", "rent_radius", "land", "land_year"}
+
 
 def city_file(c, out, demo=False):
     """City data that is the same for every workplace: places, stations and rail lines."""
     b = base(c["id"])
     own = {} if demo else prices.own_prices(c["id"], b["places"])
     places = [{**p, "price": {**p["price"], **own.get(p["id"], {})}} for p in b["places"]]
+    if demo:  # asking prices belong to the sites they were read from; only open data may be published
+        places = [{**p, "price": {k: v for k, v in p["price"].items() if k in OPEN_PRICES}} for p in places]
     core.save_compact(
         {
             "id": c["id"],
@@ -20,6 +24,7 @@ def city_file(c, out, demo=False):
             "centre": c["centre"],
             "bounds": c["map_bounds"],
             "state": c["state"],
+            "hub": bool(c.get("admin")),
             "built": b["built"],
             "has_land": any("land" in p["price"] for p in places),
             "has_own": bool(own),
@@ -57,6 +62,7 @@ def city_file(c, out, demo=False):
                         "off": s["off"],
                         "lots": s["pr_lots"],
                         "spaces": s["pr_spaces"],
+                        "charging": s.get("charging", 0),
                     },
                     "geometry": {"type": "Point", "coordinates": [s["lon"], s["lat"]]},
                 }

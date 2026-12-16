@@ -5,19 +5,27 @@ It listens on this computer only. There is no login, so do not expose it to a ne
 
 import functools
 import json
+import os
 import re
+import shutil
+import signal
+import subprocess
+import sys
 import threading
 import time
+import uuid
+import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from . import commute, core, routing, site
+from . import areas, asking, commute, core, prepare, routing, site
 from .core import Problem
 
 IDLE_STOP_S = 600
 _lock = threading.Lock()
 _router = threading.Lock()
-_status = {"running": False, "step": "", "ok": None, "message": ""}
+_job = {"process": None, "about": {}}
+_found = {}
 _router_used = 0.0
 
 
@@ -26,8 +34,8 @@ def _need_router(cid):
     """Start the router for an address lookup; it is stopped again after ten idle minutes."""
     global _router_used
     with _router:
-        if _status["running"]:
-            raise Problem("A workplace is being computed; try again when that has finished.")
+        if job_running():
+            raise Problem("A workplace is being worked out; try again when that has finished.")
         _router_used = time.time()
         routing.start_motis(cid)
         _router_used = time.time()
@@ -38,7 +46,7 @@ def _stop_when_idle():
     while True:
         time.sleep(30)
         with _router:
-            if _router_used and not _status["running"] and time.time() - _router_used > IDLE_STOP_S:
+            if _router_used and not job_running() and time.time() - _router_used > IDLE_STOP_S:
                 routing.stop_motis()
                 _router_used = 0.0
 
@@ -57,45 +65,107 @@ def _find(c, address):
 
 
 # ---------------------------------------------------------------- workplaces
-def _compute(cid, w, found):
-    def tell(text):
-        _status["step"] = text
+def _job_file():
+    return core.DATA / "job.json"
 
-    try:
-        commute.compute(cid, w["slug"], progress=tell)
-        site.update(cid)
-        _status.update(ok=True, message=f"{w['label']} is ready. Address used: {found}.")
-    except Exception as e:  # noqa: BLE001 - whatever went wrong belongs on the page, not in a dead thread
-        _status.update(ok=False, message=str(e) or type(e).__name__)
-    _status.update(running=False, step="")
+
+def job_running():
+    return _job["process"] is not None and _job["process"].poll() is None
+
+
+def status():
+    """What the page needs to know: the set-up that runs or just ended, and workplaces that were never finished."""
+    out = {"running": job_running(), "job": None, "missing": prepare.missing_tools(), "unfinished": []}
+    if _job["process"] is not None:
+        out["job"] = {**_job["about"], **(core.load_json(_job_file()) or {}), "ok": None}
+        if not out["running"]:
+            out["job"]["ok"] = _job["process"].returncode == 0
+    for cid in core.city_ids():
+        for w in core.workplaces(cid):
+            if not core.workplace_dir(cid, w["slug"], "times.json").exists():
+                out["unfinished"].append({"city": cid, "slug": w["slug"], "label": w["label"]})
+    return out
+
+
+def _start(cid, w, refresh=False):
+    """The work runs in a process of its own, so the page stays quick and memory is freed at the end."""
+    with _router:
+        if job_running():
+            raise Problem("Another workplace is being worked out. Wait until it has finished.")
+        _job_file().unlink(missing_ok=True)
+        command = [sys.executable, "-m", "wohnradius", "job", cid, w["slug"], *(["--refresh"] if refresh else [])]
+        _job["about"] = {"city": cid, "slug": w["slug"], "label": w["label"]}
+        log = core.DATA / "job.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with open(log, "w") as f:
+            _job["process"] = subprocess.Popen(
+                command, stdout=f, stderr=subprocess.STDOUT, env={**os.environ, "WOHNRADIUS_HOME": str(core.ROOT)}
+            )
+    return {"city": cid, "slug": w["slug"]}
+
+
+def find_address(d):
+    """Candidates for an address, each with what it would take to set its area up."""
+    hits = areas.find(d.get("address"))
+    for old in list(_found)[:-40]:  # another tab may still be choosing
+        del _found[old]
+    named = {uuid.uuid4().hex: hit for hit in hits}
+    _found.update(named)
+    return {"hits": [{**hit, "id": key} for key, hit in named.items()]}
+
+
+def look_ahead(d):
+    return areas.outlook(_hit(d))
+
+
+def _hit(d):
+    hit = _found.get(str(d.get("id")))
+    if not hit:
+        raise Problem("Search for the address again.")
+    return hit
 
 
 def add_workplace(d):
-    c = core.city(str(d.get("city")))
-    hit = _find(c, d.get("address"))
-    with _router:
-        if _status["running"]:
-            raise Problem("Another workplace is being computed.")
-        _status.update(running=True, step="starting", ok=None, message="")
-    try:
-        w = core.add_workplace(c["id"], str(d.get("label") or "").strip()[:60] or hit["name"], hit["lat"], hit["lon"])
-        threading.Thread(target=_compute, args=(c["id"], w, hit["name"]), daemon=True).start()
-    except Exception:
-        _status.update(running=False, step="")
-        raise
-    return {"slug": w["slug"], "found": hit["name"]}
+    hit = _hit(d)
+    if job_running():
+        raise Problem("Another workplace is being worked out. Wait until it has finished.")
+    gone = prepare.missing_tools()
+    if gone:
+        raise Problem(f"Install {' and '.join(gone['tools'])} first, then try again.")
+    cid = areas.existing(hit["lat"], hit["lon"]) or areas.create(hit)
+    if "asking" in d:
+        asking.switch(cid, bool(d["asking"]))
+    label = str(d.get("label") or "").strip()[:60] or f"{hit['name']}, {hit['town']}"
+    return _start(cid, core.add_workplace(cid, label, hit["lat"], hit["lon"]))
+
+
+def resume_workplace(d):
+    cid, slug = str(d.get("city")), str(d.get("slug"))
+    core.city(cid)
+    return _start(cid, core.workplace(cid, slug))
+
+
+def refresh_workplace(d):
+    cid, slug = str(d.get("city")), str(d.get("slug"))
+    core.city(cid)
+    return _start(cid, core.workplace(cid, slug), refresh=True)
 
 
 def remove_workplace(d):
-    import shutil
-
     cid, slug = str(d.get("city")), str(d.get("slug"))
     core.city(cid)
     core.workplace(cid, slug)
-    if _status["running"]:
-        raise Problem("Wait until the running computation has finished.")
+    if job_running():
+        raise Problem("Wait until the running work has finished.")
     shutil.rmtree(core.workplace_dir(cid, slug))
-    site.update(cid)
+    with _lock:  # a later workplace may get the same short name
+        pins = core.load_json(_pins_path(cid), [])
+        for p in pins:
+            p.get("times", {}).pop(slug, None)
+        if pins:
+            core.save_json(pins, _pins_path(cid))
+    if core.city_dir(cid, "base.json").exists():
+        site.update(cid)
     return {"ok": True}
 
 
@@ -161,7 +231,11 @@ def remove_pin(d):
 
 
 ACTIONS = {
+    "/api/find": find_address,
+    "/api/outlook": look_ahead,
     "/api/workplaces": add_workplace,
+    "/api/workplaces/resume": resume_workplace,
+    "/api/workplaces/refresh": refresh_workplace,
     "/api/workplaces/remove": remove_workplace,
     "/api/pins": add_pin,
     "/api/pins/times": time_pins,
@@ -223,7 +297,7 @@ class App(Static):
             return self._json({"error": "not allowed"}, 403)
         path, _, query = self.path.partition("?")
         if path == "/api/status":
-            return self._json(_status)
+            return self._json(status())
         if path == "/api/pins":
             try:
                 return self._json(pins(query.removeprefix("city=")))
@@ -262,16 +336,24 @@ def make_server(port, folder=None):
     return ThreadingHTTPServer(("127.0.0.1", port), handler)
 
 
-def serve(port, folder=None):
+def serve(port, folder=None, show=False):
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         httpd = make_server(port, folder)
     except OSError:
         raise Problem(f"Port {port} is in use; choose another with --port.") from None
     if not folder:
+        if not (core.WEB / "data" / "index.json").exists():
+            site.index_file(core.WEB / "data")
         threading.Thread(target=_stop_when_idle, daemon=True).start()
     print(f"Map on http://localhost:{port}  (Ctrl+C stops it)", flush=True)
+    if show:
+        webbrowser.open(f"http://localhost:{port}")
     try:
         httpd.serve_forever()
     finally:
-        if not folder and not _status["running"]:
+        if not folder:
+            if job_running():
+                _job["process"].terminate()
+                _job["process"].wait()
             routing.stop_motis()

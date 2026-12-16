@@ -1,0 +1,17 @@
+{
+  "name": "Hamburg",
+  "centre": [53.5511, 9.9937],
+  "admin": {"name": "Hamburg", "level": 4},
+  "state": "Hamburg",
+  "holiday_region": "DE-HH",
+  "osm_sources": ["hamburg", "niedersachsen", "schleswig-holstein"],
+  "data_bbox": [8.71, 52.78, 11.28, 54.32],
+  "map_bounds": [8.97, 52.94, 11.02, 54.17],
+  "radius_km": 55,
+  "land_values": null,
+  "examples": [
+    {"slug": "hauptbahnhof", "label": "Hamburg central station", "lat": 53.5530, "lon": 10.0066},
+    {"slug": "hafencity", "label": "HafenCity University", "lat": 53.5403, "lon": 10.0045},
+    {"slug": "city-nord", "label": "City Nord offices", "lat": 53.6050, "lon": 10.0245}
+  ]
+}

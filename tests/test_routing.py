@@ -122,7 +122,7 @@ def test_house_number_ranges():
 
 
 def test_a_silent_router_is_a_failure_and_not_a_missing_connection(monkeypatch):
-    monkeypatch.setattr(routing, "URL", "http://127.0.0.1:9")
+    monkeypatch.setattr(routing, "_url", lambda: "http://127.0.0.1:9")
     monkeypatch.setattr(routing.time, "sleep", lambda s: None)
     with pytest.raises(core.Problem, match="did not answer"):
         commute.to_point({}, MUNICH, (48.2, 11.6), datetime.date(2026, 12, 22))

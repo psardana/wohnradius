@@ -1,13 +1,17 @@
 """Command line: set up a city, compute commutes, show the map."""
 
 import argparse
+import os
+import signal
 import sys
+import threading
+import time
 
 from . import commute, core, places, prepare, routing, server, site
 
 
-def say(text):
-    print("·", text, flush=True)
+def say(text, part=None):
+    core.say(text)
 
 
 def ensure_base(cid, rebuild=False):
@@ -80,12 +84,39 @@ def cmd_demo(a):
 
 
 def cmd_serve(a):
-    server.serve(a.port, a.folder)
+    server.serve(a.port, a.folder, show=not a.no_open)
+
+
+def _end_with_parent():
+    parent = os.getppid()
+    while os.getppid() == parent:
+        time.sleep(2)
+    os.kill(os.getpid(), signal.SIGTERM)
+
+
+def cmd_job(a):
+    """Started by the page: works one workplace out and reports into a file."""
+    w, path = core.workplace(a.city, a.workplace), core.DATA / "job.json"
+    core.now = core.Progress(prepare.STEPS, path, city=a.city, slug=a.workplace, label=w["label"])
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    threading.Thread(target=_end_with_parent, daemon=True).start()
+    try:
+        prepare.complete(a.city, a.workplace, refresh=a.refresh)
+    except Exception as e:
+        unexpected = f"Something unexpected went wrong ({type(e).__name__}). Details are in data/job.log."
+        core.now.about["error"] = str(e) if isinstance(e, core.Problem) else unexpected
+        core.now.write()
+        raise
+    finally:
+        routing.stop_motis()
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="wohnradius", description="Rank places to live by the commute to your workplace.")
-    sub = p.add_subparsers(dest="command", required=True)
+    p = argparse.ArgumentParser(
+        prog="wohnradius",
+        description="Rank places to live by the commute to your workplace. Without a command, the map opens.",
+    )
+    sub = p.add_subparsers(dest="command", metavar="command")
 
     def command(name, run, text, city=False):
         s = sub.add_parser(name, help=text, description=text)
@@ -111,11 +142,18 @@ def parser():
     s = command("serve", cmd_serve, "show the map on this computer")
     s.add_argument("--port", type=int, default=8712)
     s.add_argument("--folder", help="serve a demo folder instead, without the parts that need this program")
+    s.add_argument("--no-open", action="store_true", help="do not open the browser")
+    s = sub.add_parser("job")
+    s.set_defaults(run=cmd_job)
+    s.add_argument("city")
+    s.add_argument("workplace")
+    s.add_argument("--refresh", action="store_true")
     return p
 
 
 def main(argv=None):
-    a = parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    a = parser().parse_args(argv or ["serve"])
     try:
         a.run(a)
     except core.Problem as e:

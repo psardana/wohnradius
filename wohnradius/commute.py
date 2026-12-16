@@ -42,7 +42,7 @@ def compute(cid, slug, progress=None):
     places, stations = b["places"], b["stations"]
     day = core.travel_day(c)
     driving = routing.Driving(cid)
-    tell = progress or (lambda text: None)
+    tell = progress or (lambda text, part=None: None)
     failed = routing.failures()
 
     def check(pool):
@@ -73,8 +73,8 @@ def compute(cid, slug, progress=None):
         for n, r in enumerate(pool.map(ride, places), 1):
             rides.append(r)
             check(pool)
-            if n % 100 == 0:
-                tell(f"{n} of {len(places)} places")
+            if n % 20 == 0:
+                tell(f"{n} of {len(places)} places", n / len(places))
 
     tell("drive times")
     out = {}

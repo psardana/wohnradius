@@ -4,7 +4,6 @@
   "admin": {"name": "München", "level": 6},
   "state": "Bayern",
   "holiday_region": "DE-BY",
-  "airport": [48.3538, 11.7861],
   "osm_sources": ["bayern/oberbayern", "bayern/schwaben", "bayern/niederbayern"],
   "data_bbox": [10.6, 47.55, 12.6, 48.75],
   "map_bounds": [10.75, 47.6, 12.45, 48.7],

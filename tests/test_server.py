@@ -56,10 +56,9 @@ def test_other_websites_cannot_use_the_server(url):
 
 
 def test_bad_requests_get_a_message(url):
-    assert json.loads(call(url + "/api/workplaces", {"city": "nowhere", "address": "x"})[1])["error"].startswith(
-        "Unknown city"
-    )
-    assert call(url + "/api/workplaces", {"city": "../x"})[0] == 400
+    assert "Search for the address" in json.loads(call(url + "/api/workplaces", {"id": "7"})[1])["error"]
+    assert "street" in json.loads(call(url + "/api/find", {"address": "x"})[1])["error"]
+    assert call(url + "/api/workplaces/resume", {"city": "../x", "slug": "y"})[0] == 400
     assert call(url + "/api/pins?city=../x")[0] == 400
     assert call(url + "/api/nothing", {})[0] == 404
 
@@ -68,6 +67,13 @@ def test_pins_are_saved_and_removed(url, home):
     core.save_json([{"id": 1}, {"id": 2}], home / "data" / "munich" / "pins.json")
     assert call(url + "/api/pins/remove", {"city": "munich", "id": 1})[0] == 200
     assert json.loads(call(url + "/api/pins?city=munich")[1]) == [{"id": 2}]
+
+
+def test_a_removed_workplace_takes_its_times_along(url, home):
+    core.add_workplace("munich", "Office", 48.1, 11.5)
+    core.save_json([{"id": 1, "times": {"office": {"pm": 5}, "other": {}}}], home / "data" / "munich" / "pins.json")
+    assert call(url + "/api/workplaces/remove", {"city": "munich", "slug": "office"})[0] == 200
+    assert json.loads(call(url + "/api/pins?city=munich")[1]) == [{"id": 1, "times": {"other": {}}}]
 
 
 def test_the_demo_holds_nothing_personal(home):

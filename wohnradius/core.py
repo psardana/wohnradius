@@ -5,6 +5,7 @@ import json
 import math
 import os
 import re
+import time
 from pathlib import Path
 
 import requests
@@ -43,13 +44,65 @@ def save_compact(obj, path):
     save_json(obj, path, separators=(",", ":"))
 
 
+# ---------------------------------------------------------------- progress
+def say(text):
+    print("·", text, flush=True)
+
+
+class Progress:
+    """Where a set-up has got to. Every change goes to a file, which the page reads while another process works."""
+
+    def __init__(self, steps=(), path=None, **about):
+        self.about = about
+        self.steps = [{"id": k, "label": v, "state": "waiting", "detail": "", "part": None} for k, v in steps]
+        self.path, self._written = path, 0.0
+        self.write()
+
+    def write(self):
+        if self.path:
+            save_json({**self.about, "steps": self.steps}, self.path)
+
+    def start(self, step):
+        """Begin a step; everything before it is done."""
+        for s in self.steps:
+            if s["id"] == step:
+                s.update(state="now", detail="", part=None)
+                break
+            s.update(state="done", detail="", part=None)
+        self.write()
+
+    def tell(self, text, part=None):
+        say(text) if part is None else None
+        now = next((s for s in self.steps if s["state"] == "now"), None)
+        if now:
+            now.update(detail=text, part=part)
+            if part is None or time.time() - self._written > 0.5:
+                self._written = time.time()
+                self.write()
+
+    def finish(self):
+        for s in self.steps:
+            s.update(state="done", detail="", part=None)
+        self.write()
+
+
+now = Progress()  # what this process is busy with; a set-up started from the page replaces it
+
+
 # ------------------------------------------------------------------ cities
+def areas_dir():
+    """Areas made around a workplace on this computer; the cities folder holds the ready-made ones."""
+    return DATA / "areas"
+
+
 def city_ids():
-    return sorted(p.stem for p in CITIES.glob("*.json"))
+    return sorted({p.stem for folder in (CITIES, areas_dir()) for p in folder.glob("*.json")})
 
 
 def city(cid):
-    c = load_json(CITIES / f"{cid}.json") if cid in city_ids() else None
+    c = None
+    if cid in city_ids():
+        c = load_json(CITIES / f"{cid}.json") or load_json(areas_dir() / f"{cid}.json")
     if not c:
         raise Problem(f"Unknown city '{cid}'. Available: {', '.join(city_ids())}.")
     c["id"] = cid
@@ -99,10 +152,15 @@ def add_workplace(cid, label, lat, lon, slug=None, example=False):
     return w
 
 
-def slugify(text):
+def slugify_long(text):
+    text = text.lower()
     for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
-        text = text.lower().replace(a, b)
-    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:40].strip("-") or "workplace"
+        text = text.replace(a, b)
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+
+
+def slugify(text):
+    return slugify_long(text)[:40].strip("-") or "workplace"
 
 
 # ---------------------------------------------------------------- geometry

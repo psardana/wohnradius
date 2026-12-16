@@ -46,7 +46,7 @@ def test_every_city_profile_is_complete():
     for cid in core.city_ids():
         c = core.city(cid)
         west, south, east, north = c["data_bbox"]
-        for lat, lon in [c["centre"], c["airport"], *[(e["lat"], e["lon"]) for e in c["examples"]]]:
+        for lat, lon in [c["centre"], *[(e["lat"], e["lon"]) for e in c["examples"]]]:
             assert south < lat < north and west < lon < east
         w, s, e, n = c["map_bounds"]
         assert w < e and s < n

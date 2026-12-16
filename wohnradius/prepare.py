@@ -5,12 +5,14 @@ Every step is skipped when its result is already there, so an interrupted run ca
 
 import datetime
 import json
+import math
 import os
 import platform
 import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -27,8 +29,31 @@ MOTIS_URL = "https://github.com/motis-project/motis/releases/download/{}/{}"
 FEED_MAX_AGE_DAYS = 21
 
 
-def say(text):
-    print("·", text, flush=True)
+STEPS = [
+    ("tools", "Route planner"),
+    ("map", "Map of the area"),
+    ("timetable", "Train and bus timetable"),
+    ("read", "Places, shops, schools and nature"),
+    ("basemap", "Map background"),
+    ("roads", "Roads"),
+    ("router", "Connections"),
+    ("places", "Neighbourhoods"),
+    ("prices", "Rents and prices"),
+    ("trips", "Every trip to your workplace"),
+]
+
+
+def say(text, part=None):
+    core.now.tell(text, part)
+
+
+def missing_tools():
+    """Programs that have to be installed first, with the command that does it."""
+    need = {"osmium": "osmium-tool", "pmtiles": "pmtiles"}
+    gone = [package for name, package in need.items() if not shutil.which(name)]
+    return (
+        {"tools": gone, "command": "brew install " + " ".join(gone) if shutil.which("brew") else ""} if gone else None
+    )
 
 
 def tool(name, hint):
@@ -38,19 +63,74 @@ def tool(name, hint):
     return path
 
 
-def download(url, target):
+def size_of(url):
+    """Bytes behind an address, or 0 if the server does not say."""
+    try:
+        r = requests.head(url, timeout=15, allow_redirects=True)
+        return int(r.headers.get("Content-Length") or 0) if r.status_code == 200 else 0
+    except requests.RequestException:
+        return 0
+
+
+def time_left(seconds):
+    minutes = math.ceil(seconds / 60)
+    return f", about {minutes} min left" if minutes > 1 else ", nearly there"
+
+
+def download(url, target, before=0, total=0):
+    """Fetch a file, going on where an earlier try stopped. `before` and `total` count several files as one."""
     if target.exists():
         return
-    say(f"downloading {url}")
+    print("· downloading", url, flush=True)
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
-    with requests.get(url, stream=True, timeout=60) as r:
-        if r.status_code != 200:
-            raise Problem(f"{url} answered {r.status_code}")
-        with open(part, "wb") as f:
-            for block in r.iter_content(1 << 20):
-                f.write(block)
+    tag = target.with_name(target.name + ".tag")  # which version of the file the part belongs to
+    for attempt in range(4):
+        have = part.stat().st_size if part.exists() and tag.exists() else 0
+        headers = {"Accept-Encoding": "identity"}  # sizes have to mean the file itself
+        if have:
+            headers |= {"Range": f"bytes={have}-", "If-Range": tag.read_text()}
+        try:
+            with requests.get(url, stream=True, timeout=60, headers=headers) as r:
+                if r.status_code == 416:  # the part is already longer than the file
+                    part.unlink()
+                    continue
+                if r.status_code not in (200, 206):
+                    raise Problem(f"{url} answered {r.status_code}. Try again later.")
+                if r.status_code == 200:
+                    have = 0
+                    tag.unlink(missing_ok=True)
+                    version = r.headers.get("ETag") or r.headers.get("Last-Modified")
+                    if version and not version.startswith("W/"):
+                        tag.write_text(version)
+                length = int(r.headers.get("Content-Length") or 0)  # some servers do not say
+                size = have + length if length else 0
+                everything, done, began = max(total, before + size) if size else 0, have, time.time()
+                with open(part, "ab" if have else "wb") as f:
+                    for block in r.iter_content(1 << 18):
+                        f.write(block)
+                        done += len(block)
+                        if not everything:
+                            say(f"{done / 1e6:.0f} MB", 0)
+                            continue
+                        spent, left = time.time() - began, everything - before - done
+                        note = time_left(left * spent / (done - have)) if spent > 8 else ""
+                        said = f"{(before + done) / 1e6:.0f} of {everything / 1e6:.0f} MB{note}"
+                        say(said, (before + done) / everything)
+                if done < size:
+                    raise requests.ConnectionError("the connection ended early")
+            break
+        except requests.RequestException:
+            if attempt == 3:
+                raise Problem(
+                    f"The download from {url.split('/')[2]} stopped. Check the connection, then continue; "
+                    "what has arrived is kept."
+                ) from None
+            time.sleep(3 * (attempt + 1))
+    else:
+        raise Problem(f"{url} could not be downloaded.")
     os.replace(part, target)
+    tag.unlink(missing_ok=True)
 
 
 def install_motis():
@@ -93,10 +173,13 @@ def map_extract(c):
         return
     osmium = tool("osmium", "Install osmium-tool (macOS: brew install osmium-tool, Debian: apt install osmium-tool).")
     out.parent.mkdir(parents=True, exist_ok=True)
-    parts = []
-    for source in c["osm_sources"]:
-        whole = core.DOWNLOADS / f"{source.split('/')[-1]}.osm.pbf"
-        download(OSM_URL.format(source), whole)
+    files = [(OSM_URL.format(x), core.DOWNLOADS / f"{x.split('/')[-1]}.osm.pbf") for x in c["osm_sources"]]
+    sizes = {url: size_of(url) for url, whole in files if not whole.exists()}
+    parts, before = [], 0
+    for url, whole in files:
+        download(url, whole, before, sum(sizes.values()))
+        before += sizes.get(url, 0)
+    for _, whole in files:
         part = out.with_name(f"part-{whole.name}")
         say(f"cutting {whole.name} to the region")
         subprocess.run(
@@ -133,9 +216,9 @@ def timetable(c, refresh=False):
     if out.exists() and not refresh:
         return
     feed = core.DOWNLOADS / "germany-gtfs.zip"
-    if feed.exists() and refresh:
+    if feed.exists():
         age = datetime.datetime.now() - datetime.datetime.fromtimestamp(feed.stat().st_mtime)
-        if age > datetime.timedelta(days=FEED_MAX_AGE_DAYS):
+        if age > datetime.timedelta(days=1 if refresh else FEED_MAX_AGE_DAYS):
             feed.unlink()
     download(FEED_URL, feed)
     say("cutting the Germany timetable to the region")
@@ -185,10 +268,10 @@ def router(c, refresh=False):
             gtfs=gtfs.region_file(c["id"]),
             first=first,
             days=days,
-            port=routing.PORT,
+            port=8180,
         )
     )
-    say("importing the timetable into the router (a few minutes)")
+    say("joining timetable, streets and paths")
     with open(folder / "import.log", "w") as log:
         if subprocess.run([binary, "import"], cwd=folder, stdout=log, stderr=subprocess.STDOUT).returncode:
             raise Problem(f"The timetable import failed; see {folder / 'import.log'}")
@@ -210,7 +293,7 @@ def roads(c):
     settings["service_limits"]["auto"]["max_matrix_distance"] = 400000
     draft = folder / "draft.json"
     draft.write_text(json.dumps(settings))
-    say("building the road network (a few minutes)")
+    say("building the road network")
     scripts = Path(sys.executable).parent  # the build tool looks itself up on PATH
     env = {**os.environ, "PATH": f"{scripts}{os.pathsep}{os.environ.get('PATH', '')}"}
     with open(folder / "build.log", "w") as log:
@@ -246,16 +329,48 @@ def basemap(c):
 
 
 def prepare(cid, only_timetable=False):
-    c = core.city(cid)
+    """Everything up to the routing data. Steps whose result is there are skipped."""
+    c, step = core.city(cid), core.now.start
+    step("tools")
     install_motis()
     if not only_timetable:
+        step("map")
         map_extract(c)
+    step("timetable")
     timetable(c, refresh=only_timetable)
     if not only_timetable:
+        step("read")
         if not core.city_dir(cid, "osm", "roads.json.gz").exists():
-            say("reading places, shops, schools and nature from the map")
-            say(str(osm.extract(c)))
+            say("reading the map")
+            osm.extract(c)
+        step("basemap")
         basemap(c)
+        step("roads")
         roads(c)
+    step("router")
     router(c, refresh=only_timetable)
-    say(f"{c['name']} is ready")
+
+
+def run_out(c):
+    """The free timetable covers about a month; after that an area needs the current one."""
+    if not core.city_dir(c["id"], "motis", "imported.json").exists():
+        return False
+    try:
+        return not core.travel_day(c)
+    except Problem:
+        return True
+
+
+def complete(cid, slug, refresh=False):
+    """From nothing to a finished map for one workplace."""
+    from . import commute, places, site
+
+    ready = core.city_dir(cid, "base.json").exists()
+    prepare(cid, only_timetable=ready and (refresh or run_out(core.city(cid))))
+    if refresh or not core.city_dir(cid, "base.json").exists():
+        core.now.start("places")
+        places.build(cid, tell=core.now.start, refresh=refresh)
+    core.now.start("trips")
+    commute.compute(cid, slug, progress=say)
+    site.update(cid)
+    core.now.finish()

@@ -168,8 +168,8 @@ def seconds(hhmmss):
     return int(h) * 3600 + int(m) * 60 + int(s)
 
 
-def stations(path, day, in_city):
-    """Rail stations outside the city with trains into it.
+def stations(path, day, in_city=None):
+    """Rail stations outside the city with trains into it, or every station and train if no city is given.
 
     in_city(lat, lon) says whether a point lies inside the city. Returns name, position, lines and trains per hour
     towards the city (6:30-9:00 and 10:00-15:00).
@@ -196,13 +196,14 @@ def stations(path, day, in_city):
                     (int(t["stop_sequence"]), t["stop_id"], t["departure_time"] or t["arrival_time"])
                 )
     used = {sid for c in calls.values() for _, sid, _ in c}
-    city_stops = {sid for sid in used if in_city(stops[sid][1], stops[sid][2])}
+    city_stops = {sid for sid in used if in_city(stops[sid][1], stops[sid][2])} if in_city else set()
 
     found = {}
     for tid, sequence in calls.items():
         sequence.sort()
         last_city = max((i for i, (_, sid, _) in enumerate(sequence) if sid in city_stops), default=-1)
-        for _, sid, dep in sequence[: last_city + 1]:
+        # nobody can leave from the last stop of a train
+        for _, sid, dep in sequence[: last_city + 1] if in_city else sequence[:-1]:
             if sid in city_stops:
                 continue
             name, lat, lon = stops[sid]

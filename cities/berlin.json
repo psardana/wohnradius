@@ -4,7 +4,6 @@
   "admin": {"name": "Berlin", "level": 4},
   "state": "Berlin",
   "holiday_region": "DE-BE",
-  "airport": [52.3667, 13.5033],
   "osm_sources": ["brandenburg"],
   "data_bbox": [12.15, 51.75, 14.66, 53.29],
   "map_bounds": [12.4, 51.91, 14.41, 53.13],
