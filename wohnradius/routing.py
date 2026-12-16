@@ -43,15 +43,16 @@ def _answers():
         return False
 
 
+def _is_router(pid):
+    """Process numbers are reused, after a restart for example, so check that this one still is the router."""
+    r = subprocess.run(["ps", "-p", str(pid), "-o", "stat=,command="], capture_output=True, text=True)
+    state, _, command = r.stdout.strip().partition(" ")
+    return bool(state) and not state.startswith("Z") and "motis" in command and "server" in command
+
+
 def running_city():
     m = core.load_json(_pidfile())
-    if not m:
-        return None
-    try:
-        os.kill(m["pid"], 0)
-    except OSError:
-        return None
-    return m["city"]
+    return m["city"] if m and _is_router(m["pid"]) else None
 
 
 def start_motis(cid, wait=180):
@@ -82,12 +83,15 @@ def stop_motis():
     m = core.load_json(_pidfile())
     if not m:
         return
-    with contextlib.suppress(OSError):
-        os.kill(m["pid"], signal.SIGTERM)
-        for _ in range(40):
-            with contextlib.suppress(ChildProcessError):
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for n in range(40):
+            with contextlib.suppress(OSError):  # collects our own child once it has ended
                 os.waitpid(m["pid"], os.WNOHANG)
-            os.kill(m["pid"], 0)
+            if not _is_router(m["pid"]):
+                break
+            if n == 0:
+                with contextlib.suppress(OSError):
+                    os.kill(m["pid"], sig)
             time.sleep(0.25)
     _pidfile().unlink(missing_ok=True)
 
@@ -109,6 +113,14 @@ _session = requests.Session()
 _session.mount("http://", requests.adapters.HTTPAdapter(pool_maxsize=32))
 
 
+_failed = []
+
+
+def failures():
+    """How many questions the router has left unanswered so far. 'No connection' is an answer."""
+    return len(_failed)
+
+
 def _get(path, **params):
     for attempt in range(3):
         try:
@@ -118,6 +130,7 @@ def _get(path, **params):
         except (requests.RequestException, ValueError):
             pass
         time.sleep(attempt)
+    _failed.append(path)
     return None
 
 
@@ -151,6 +164,13 @@ def _words(text):
     return re.findall(r"[a-z0-9]+", text)
 
 
+_NUMBER = re.compile(r"\b\d{1,4}\s?[a-zA-Z]?(?:\s?[-–/]\s?\d{1,4}\s?[a-zA-Z]?)?\b(?!\.\s?\w)")
+
+
+def _numbers(text):
+    return {n.lower() for n in re.findall(r"\d+[a-zA-Z]?", text.replace(" ", ""))}
+
+
 def pick(text, hits, near):
     """The hit that really is the address asked for, or None.
 
@@ -158,16 +178,20 @@ def pick(text, hits, near):
     the house number, the postcode and the town. Lower scores are better; above zero hardly anything matched.
     """
     postcode = re.search(r"\b\d{5}\b", text)
-    number = re.search(r"\b(\d{1,4}\s?[a-zA-Z]?)\b(?!\d)", re.sub(r"\b\d{5}\b", " ", text))
-    number = number and number[1].replace(" ", "").lower()
+    # the last number is the house number: "Straße des 17. Juni 135"; one with a full stop belongs to a name
+    found = _NUMBER.findall(re.sub(r"\b\d{5}\b", " ", text))
+    number = _numbers(found[-1]) if found else set()
     typed = set(_words(text))
     after_comma = [w for w in _words(text.rsplit(",", 1)[1]) if not w[0].isdigit()] if "," in text else []
     best = None
     for hit in hits:
         away = core.km(hit["lat"], hit["lon"], *near)
-        found_number = (hit.get("houseNumber") or "").replace(" ", "").lower()
-        if hit.get("score", 0) > 0 or away > 90 or (found_number and found_number != number):
+        if hit.get("score", 0) > 0 or away > 90:
             continue
+        # without the number it would be the middle of the street, which can be kilometres off
+        if number != _numbers(hit.get("houseNumber") or "") and not number & _numbers(hit.get("houseNumber") or ""):
+            if hit.get("houseNumber") or not number <= set(_words(hit["name"])):
+                continue
         if postcode and hit.get("zip") and hit["zip"] != postcode[0]:
             continue
         areas = {w for a in hit.get("areas", []) for w in _words(a["name"])}
@@ -175,7 +199,7 @@ def pick(text, hits, near):
             continue
         town = next((a["name"] for a in hit.get("areas", []) if a.get("default")), "")
         other_town = not (town and _words(town)[0] in typed)
-        rank = (other_town, bool(number) and not found_number, hit.get("score", 0) + away / 10)
+        rank = (other_town, hit.get("score", 0) + away / 10)
         if best is None or rank < best[0]:
             name = hit["name"] if town and town in hit["name"] else ", ".join(x for x in (hit["name"], town) if x)
             best = (rank, {"lat": round(hit["lat"], 5), "lon": round(hit["lon"], 5), "name": name})
@@ -184,7 +208,10 @@ def pick(text, hits, near):
 
 def geocode(text, near):
     """Position and full name of an address or a well-known place; None if it is not clearly found."""
-    return pick(text, _get("/api/v1/geocode", text=text) or [], near)
+    hits = _get("/api/v1/geocode", text=text)
+    if hits is None:
+        raise Problem("The timetable router did not answer. Try again in a minute.")
+    return pick(text, hits, near)
 
 
 # --------------------------------------------------------- reading a trip

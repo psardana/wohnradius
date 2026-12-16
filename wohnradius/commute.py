@@ -7,6 +7,7 @@ from . import core, routing
 from .core import Problem, km
 
 PARK_MIN = 8  # find a space, walk to the platform, wait
+MAX_FAILED = 10  # unanswered questions to the router before a whole run is given up
 LOCAL_FACTOR = 1.2  # short drives to a station at rush hour, against empty roads
 STATION_WALK_MIN = 7  # largest walk inside and around a station when changing from the car
 PARK_RIDE_MIN_KM = 1.2
@@ -42,6 +43,13 @@ def compute(cid, slug, progress=None):
     day = core.travel_day(c)
     driving = routing.Driving(cid)
     tell = progress or (lambda text: None)
+    failed = routing.failures()
+
+    def check(pool):
+        """A router that stops answering must not end up as 'no connection' on the map."""
+        if routing.failures() - failed > MAX_FAILED:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise Problem("The timetable router stopped answering, so nothing was saved. Try again.")
 
     with routing.motis(cid), ThreadPoolExecutor(12) as pool:
         tell(f"{len(stations)} stations")
@@ -52,6 +60,7 @@ def compute(cid, slug, progress=None):
                 strict=True,
             )
         )
+        check(pool)
         if not any(trains.values()):
             raise Problem(f"No trips to {w['label']} were found on {day}. Is the workplace near public transport?")
         tell(f"{len(places)} places")
@@ -63,6 +72,7 @@ def compute(cid, slug, progress=None):
         rides = []
         for n, r in enumerate(pool.map(ride, places), 1):
             rides.append(r)
+            check(pool)
             if n % 100 == 0:
                 tell(f"{n} of {len(places)} places")
 
@@ -96,4 +106,8 @@ def compute(cid, slug, progress=None):
 
 def to_point(c, work, at, day):
     """Morning and evening trip for a single address; the router must be running."""
-    return {"am": routing.morning(at, work, day), "pm": routing.evening(at, work, day), "day": day.isoformat()}
+    failed = routing.failures()
+    trip = {"am": routing.morning(at, work, day), "pm": routing.evening(at, work, day), "day": day.isoformat()}
+    if routing.failures() > failed:
+        raise Problem("The timetable router did not answer. Try again in a minute.")
+    return trip

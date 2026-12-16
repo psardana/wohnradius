@@ -1,6 +1,9 @@
 import datetime
+import subprocess
 
-from wohnradius import commute, routing
+import pytest
+
+from wohnradius import commute, core, routing
 
 DAY = datetime.date(2026, 6, 2)  # summer time: 9:00 is 7:00 UTC
 
@@ -100,3 +103,40 @@ def test_park_and_ride_prefers_a_station_with_parking():
     best = commute.park_and_ride([(with_lot, 5, 4, 30), (without, 4, 3, 30)])
     assert best == {"t": 44, "st": "Lot", "drive": 6, "km": 4, "train": 30}
     assert commute.park_and_ride([(with_lot, 1, 0.5, 30)]) is None  # close enough to walk
+
+
+def test_a_number_in_the_street_name_is_not_the_house_number():
+    street = hit("Straße des 17. Juni", "", "Berlin", 52.514, 13.35, postcode="10623")
+    house = hit("Straße des 17. Juni", "135", "Berlin", 52.512, 13.327, -20, postcode="10623")
+    berlin = (52.52, 13.4)
+    assert routing.pick("Straße des 17. Juni 135, Berlin", [street, house], berlin)["lat"] == 52.512
+    assert routing.pick("Straße des 17. Juni 135, 10623 Berlin", [street], berlin) is None
+    assert routing.pick("Straße des 17. Juni, Berlin", [street, house], berlin)["lat"] == 52.514
+
+
+def test_house_number_ranges():
+    hits = [hit("Musterstraße", "12-14", "München", 48.13, 11.59)]
+    assert routing.pick("Musterstraße 12, München", hits, MUNICH)
+    assert routing.pick("Musterstraße 12-14, München", hits, MUNICH)
+    assert routing.pick("Musterstraße 13, München", hits, MUNICH) is None
+
+
+def test_a_silent_router_is_a_failure_and_not_a_missing_connection(monkeypatch):
+    monkeypatch.setattr(routing, "URL", "http://127.0.0.1:9")
+    monkeypatch.setattr(routing.time, "sleep", lambda s: None)
+    with pytest.raises(core.Problem, match="did not answer"):
+        commute.to_point({}, MUNICH, (48.2, 11.6), datetime.date(2026, 12, 22))
+    with pytest.raises(core.Problem, match="did not answer"):
+        routing.geocode("Marienplatz 8, München", MUNICH)
+
+
+def test_a_reused_process_number_is_left_alone(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    other = subprocess.Popen(["sleep", "30"])
+    try:
+        core.save_json({"pid": other.pid, "city": "munich"}, tmp_path / "motis.pid")
+        assert routing.running_city() is None
+        routing.stop_motis()
+        assert other.poll() is None
+    finally:
+        other.kill()

@@ -25,9 +25,10 @@ _router_used = 0.0
 def _need_router(cid):
     """Start the router for an address lookup; it is stopped again after ten idle minutes."""
     global _router_used
-    if _status["running"]:
-        raise Problem("A workplace is being computed; try again when that has finished.")
     with _router:
+        if _status["running"]:
+            raise Problem("A workplace is being computed; try again when that has finished.")
+        _router_used = time.time()
         routing.start_motis(cid)
         _router_used = time.time()
 
@@ -36,9 +37,10 @@ def _stop_when_idle():
     global _router_used
     while True:
         time.sleep(30)
-        if _router_used and not _status["running"] and time.time() - _router_used > IDLE_STOP_S:
-            routing.stop_motis()
-            _router_used = 0.0
+        with _router:
+            if _router_used and not _status["running"] and time.time() - _router_used > IDLE_STOP_S:
+                routing.stop_motis()
+                _router_used = 0.0
 
 
 def _find(c, address):
@@ -71,12 +73,16 @@ def _compute(cid, w, found):
 def add_workplace(d):
     c = core.city(str(d.get("city")))
     hit = _find(c, d.get("address"))
-    with _lock:
+    with _router:
         if _status["running"]:
             raise Problem("Another workplace is being computed.")
         _status.update(running=True, step="starting", ok=None, message="")
-    w = core.add_workplace(c["id"], str(d.get("label") or "").strip()[:60] or hit["name"], hit["lat"], hit["lon"])
-    threading.Thread(target=_compute, args=(c["id"], w, hit["name"]), daemon=True).start()
+    try:
+        w = core.add_workplace(c["id"], str(d.get("label") or "").strip()[:60] or hit["name"], hit["lat"], hit["lon"])
+        threading.Thread(target=_compute, args=(c["id"], w, hit["name"]), daemon=True).start()
+    except Exception:
+        _status.update(running=False, step="")
+        raise
     return {"slug": w["slug"], "found": hit["name"]}
 
 
@@ -115,7 +121,8 @@ def add_pin(d):
     link = str(d.get("link") or "").strip()[:500]
     if link and not re.match(r"https?://", link):
         link = "https://" + link
-    digits = re.sub(r"\D", "", str(d.get("price") or "").split(",")[0])
+    # 1.450 and 1,450 are thousands, 1450,50 and 1450.50 have cents
+    digits = re.sub(r"\D", "", re.sub(r"[.,]\d{1,2}\s*€?\s*$", "", str(d.get("price") or "")))
     pin = {
         "id": time.time_ns() // 1_000_000,
         "name": str(d.get("name") or "").strip()[:80] or hit["name"],
@@ -225,8 +232,11 @@ class App(Static):
         return super().do_GET()
 
     def do_POST(self):
-        size = int(self.headers.get("Content-Length") or 0)
-        body = self.rfile.read(size) if size <= 20000 else b""
+        length = self.headers.get("Content-Length") or "0"
+        if not length.isdecimal() or int(length) > 20000:
+            self.close_connection = True  # the unread body must not be taken for the next request
+            return self._json({"error": "too large"}, 413)
+        body = self.rfile.read(int(length))
         if not self._trusted() or not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self._json({"error": "not allowed"}, 403)
         action = ACTIONS.get(self.path)

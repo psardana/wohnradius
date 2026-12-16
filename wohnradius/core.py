@@ -49,7 +49,7 @@ def city_ids():
 
 
 def city(cid):
-    c = load_json(CITIES / f"{cid}.json")
+    c = load_json(CITIES / f"{cid}.json") if cid in city_ids() else None
     if not c:
         raise Problem(f"Unknown city '{cid}'. Available: {', '.join(city_ids())}.")
     c["id"] = cid
