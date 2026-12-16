@@ -330,3 +330,7 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## Fira Sans and Fira Sans Condensed (fira-sans-*.woff2)
+
+Copyright 2012-2015 The Mozilla Foundation and Telefonica S.A., SIL Open Font License 1.1. The full text is in [fira-sans.LICENSE](fira-sans.LICENSE).

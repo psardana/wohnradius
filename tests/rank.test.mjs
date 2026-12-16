@@ -71,3 +71,44 @@ test('filters', () => {
   assert.ok(!rank.passes(place(1), 'rent', { ...o, types: ['city'] }));
   assert.ok(!rank.passes(place(1, { nb: { supermarket_m: 4000, supermarket_drive: 16 } }), 'rent', o));
 });
+
+test('asking prices come first, and your own figure replaces one', () => {
+  const places = [1, 2, 3, 4, 5, 6].map((i) => place(i, { price: { rent: 8, ask_rent: 10 + i, ...(i === 1 && { own_rent: 25 }) } }));
+  assert.equal(rank.priceSource(places, 'rent'), 'asking');
+  assert.deepEqual(rank.priceOf(places[0], 'rent', 'asking'), { value: 25, source: 'own', wide: false });
+  assert.equal(rank.priceOf(places[1], 'rent', 'asking').value, 12);
+  assert.equal(rank.priceOf(place(9), 'rent', 'asking'), null);
+});
+
+test('a budget keeps a stretch and drops what is over it', () => {
+  const o = { ...rank.defaults('rent'), budget: 1500, size: 75 };
+  const at = (rent) => rank.passes(place(1, { price: { ask_rent: rent } }), 'rent', o, 'asking');
+  assert.deepEqual([at(16), at(17.5), at(19)], [true, true, false]);
+  assert.deepEqual([1500, 1650, 1651].map((t) => rank.verdict(t, 1500, 'rent')), ['fits', 'stretch', 'over']);
+  assert.equal(rank.verdict(1500, null, 'rent'), null);
+  // census rents are years old, so a budget for today says nothing about them
+  assert.equal(rank.cost({ value: 9, source: 'census' }, 'rent', 75), null);
+});
+
+test('house estimates and the costs of buying', () => {
+  const both = rank.house({ ask_house: 6000, ask_land: 1000 }, 140);
+  assert.equal(Math.round(both.value), Math.round((1.09 * (6000 * 140 + 1000 * 450 + 2600 * 140)) / 2));
+  assert.equal(rank.house({ land: 200 }).source, 'land');
+  assert.equal(rank.house({}), null);
+  assert.equal(Math.round(rank.purchaseCosts(1000000, 'Bayern').total), 90700);
+  assert.equal(rank.purchaseCosts(1, 'Tirol'), null);
+});
+
+test('cafes and restaurants can be required', () => {
+  const p = place(1);
+  assert.equal(rank.passes(p, 'rent', { ...rank.defaults('rent'), minOut: 1 }), false);
+  assert.equal(rank.passes({ ...p, nb: { ...p.nb, cafe: 1, restaurant: 2 } }, 'rent', { ...rank.defaults('rent'), minOut: 3 }), true);
+});
+
+test('a trip is drawn with its waiting time', () => {
+  const pt = { t: 40, legs: [{ m: 'WALK', min: 5 }, { m: 'BUS', line: '7', min: 10 }, { m: 'WALK', min: 2 }, { m: 'REGIONAL_RAIL', line: 'S3', min: 15 }] };
+  const parts = rank.pieces({ pt }, 'transit');
+  assert.deepEqual(parts.map((x) => x.kind), ['walk', 'bus', 'walk', 'wait', 'sbahn']);
+  assert.equal(parts.reduce((n, x) => n + x.min, 0), 40);
+  assert.deepEqual(rank.pieces({ pr: { t: 30, drive: 8, train: 14 } }, 'pr').map((x) => x.min), [8, 8, 14]);
+});
