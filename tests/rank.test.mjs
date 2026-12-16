@@ -42,6 +42,14 @@ test('your own prices are never mixed with the open ones', () => {
   assert.equal(rank.priceScale([place(1)], 'rent'), null);
 });
 
+test('a few own prices leave the open ones in charge', () => {
+  const places = [1, 2, 3, 4, 5, 6].map((i) => place(i, { price: { rent: 5 + i, ...(i < 3 ? { own_rent: 30 } : {}) } }));
+  const scale = rank.priceScale(places, 'rent');
+  assert.equal(scale.source, 'census');
+  assert.equal(rank.marks(places[0], { t: 30 }, 'rent', rank.defaults('rent'), scale).price, 1);
+  assert.ok(rank.passes(places[0], 'rent', { ...rank.defaults('rent'), maxPrice: 9 }, scale.source));
+});
+
 test('places without any price are still ranked', () => {
   const places = [place(1), place(2)];
   const r = rank.evaluate(places, { 1: { pt: trip(20) }, 2: { pt: trip(35) } }, 'buy', rank.defaults('buy'));

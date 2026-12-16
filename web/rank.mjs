@@ -39,28 +39,32 @@ export function best(times, o) {
 
 export const status = (trip, maxT) => (!trip ? 'none' : trip.t <= maxT ? 'ok' : trip.t <= maxT + NEAR_MIN ? 'near' : 'far');
 
-/** The price a layer works with: {value, source}. Rents are € per m², houses a rough total. */
-export function priceOf(place, layer) {
+/** Fewer prices than this say nothing about what is cheap or dear. */
+export const MIN_PRICES = 5;
+
+/** The price of a place: {value, source}, your own figure first, or only from one source if that is given.
+ *  Rents are € per m², houses a rough total. */
+export function priceOf(place, layer, source = null) {
   const p = place.price || {};
-  if (layer === 'rent') {
-    if (p.own_rent != null) return { value: p.own_rent, source: 'own' };
-    return p.rent != null ? { value: p.rent, source: 'census' } : null;
-  }
-  if (p.own_house != null) return { value: p.own_house, source: 'own' };
+  const own = layer === 'rent' ? p.own_rent : p.own_house;
+  if (own != null && (!source || source === 'own')) return { value: own, source: 'own' };
+  if (source === 'own') return null;
+  if (layer === 'rent') return p.rent != null ? { value: p.rent, source: 'census' } : null;
   return p.land != null ? { value: p.land * HOUSE.plot + HOUSE.build * HOUSE.floor, source: 'land' } : null;
 }
 
-/** Your own figures and the open ones measure different things, so one ranking uses only one kind. */
+/** Your own figures and the open ones measure different things, so one ranking uses only one kind:
+ *  yours once there are enough of them to compare, the open ones until then. */
 export function priceSource(places, layer) {
-  const found = new Set(places.map((p) => priceOf(p, layer)?.source));
-  return found.has('own') ? 'own' : found.has('census') ? 'census' : found.has('land') ? 'land' : null;
+  const enough = (source) => places.filter((p) => priceOf(p, layer, source)?.source === source).length >= MIN_PRICES;
+  return ['own', layer === 'rent' ? 'census' : 'land'].find(enough) || null;
 }
 
 /** Cheap and dear ends of the price mark: the 10th and 90th percentile. */
 export function priceScale(places, layer) {
   const source = priceSource(places, layer);
-  const v = places.map((p) => priceOf(p, layer)).filter((x) => x && x.source === source).map((x) => x.value).sort((a, b) => a - b);
-  if (!source || v.length < 5) return null;
+  if (!source) return null;
+  const v = places.map((p) => priceOf(p, layer, source)).filter(Boolean).map((x) => x.value).sort((a, b) => a - b);
   const at = (q) => v[Math.round(q * (v.length - 1))];
   const [lo, hi] = [at(0.1), at(0.9)];
   return { source, lo, hi: Math.max(hi, lo * 1.05), min: v[0], max: v[v.length - 1] };
@@ -68,10 +72,10 @@ export function priceScale(places, layer) {
 
 export function marks(place, trip, layer, o, scale) {
   const s = place.scores;
-  const price = priceOf(place, layer);
+  const price = scale && priceOf(place, layer, scale.source);
   return {
     commute: clamp((o.maxT + 5 - trip.t) / Math.max(10, o.maxT - 15)),
-    price: scale && price && price.source === scale.source ? clamp((scale.hi - price.value) / (scale.hi - scale.lo)) : null,
+    price: price ? clamp((scale.hi - price.value) / (scale.hi - scale.lo)) : null,
     green: (s.nature + s.quiet) / 200,
     family: s.family / 100,
     shops: s.shops / 100,
@@ -96,11 +100,11 @@ export function shopOk(nb, maxMin) {
   return nb.supermarket_drive != null && nb.supermarket_drive <= maxMin;
 }
 
-/** Every filter except the time limit. */
-export function passes(place, layer, o) {
+/** Every filter except the time limit. The price limit looks at the same kind of price as the ranking. */
+export function passes(place, layer, o, source = null) {
   if (!o.types.includes(place.type)) return false;
   if (!shopOk(place.nb, o.maxShop)) return false;
-  const price = priceOf(place, layer);
+  const price = priceOf(place, layer, source);
   return !(o.maxPrice != null && price && price.value > o.maxPrice);
 }
 
@@ -112,7 +116,7 @@ export function evaluate(places, times, layer, o) {
     const trip = best(times[place.id], o);
     if (!trip) continue;
     const m = marks(place, trip, layer, o, scale);
-    out.push({ place, trip, marks: m, score: score(m, o.weights), status: status(trip, o.maxT), passes: passes(place, layer, o) });
+    out.push({ place, trip, marks: m, score: score(m, o.weights), status: status(trip, o.maxT), passes: passes(place, layer, o, scale?.source) });
   }
   return out;
 }

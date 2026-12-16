@@ -11,7 +11,7 @@ A city is one file: `cities/<id>.json`. Copy `cities/munich.json` and change the
 | `holiday_region` | `DE-` and the state's code, for example `DE-HE` |
 | `airport` | latitude, longitude of the airport whose noise matters |
 | `osm_sources` | [Geofabrik](https://download.geofabrik.de/europe/germany.html) extracts that cover the region, such as `hessen` or `bayern/oberbayern` |
-| `data_bbox` | west, south, east, north of the data to keep: at least 70 km around the centre |
+| `data_bbox` | west, south, east, north of the data to keep: about 65 km or more around the centre |
 | `map_bounds` | west, south, east, north of the visible map |
 | `radius_km` | how far from the centre places are compared |
 | `land_values` | `null`, unless `prices.py` has a source for the state |

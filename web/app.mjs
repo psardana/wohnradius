@@ -162,9 +162,13 @@ const listCard = (r, n) => `<button class="card" data-place="${r.place.id}"><spa
 
 function priceNote() {
   const source = rank.priceSource(city.places, S.layer);
-  if (S.layer === 'rent') return source === 'own' ? '' : 'Rents are what existing tenants paid in the 2022 census. New leases cost clearly more, so use them to compare places, not to plan a budget.';
+  const own = city.places.filter((p) => rank.priceOf(p, S.layer)?.source === 'own').length;
+  if (source === 'own') return `The ranking uses your own figures, which cover ${plural(own, 'place')}. Places without one are ranked on everything else, so a dear one can look better than it is.`;
+  return openPriceNote(source) + (own ? ` You have ${plural(own, 'figure')} of your own; the ranking uses them from ${rank.MIN_PRICES} on.` : '');
+}
+function openPriceNote(source) {
+  if (S.layer === 'rent') return 'Rents are what existing tenants paid in the 2022 census. New leases cost clearly more, so use them to compare places, not to plan a budget.';
   if (source === 'land') return 'House prices are a rough estimate from official land values. Use them to compare places only.';
-  if (source === 'own') return '';
   return `${city.state} does not publish its land values as open data, so this ranking has no prices: it uses the commute and the neighbourhood.${index.demo ? '' : ' You can add your own figures in prices.csv.'}`;
 }
 
@@ -284,9 +288,9 @@ function aboutPanel() {
   const link = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
   return `<h2>Legend</h2><div class="legend">${dot(css('--t1'), 'up to 25 min')}${dot(css('--t2'), '26–30 min')}${dot(css('--t3'), '31–35 min')}${dot(css('--t4'), '36–40 min')}${dot(css('--t5'), 'over 40 min, within your limit')}${dot(css('--near'), 'near miss, up to 10 min over')}${dot(css('--far'), 'further out')}${ln(css('--sbahn'), 'S-Bahn')}${ln(css('--ubahn'), 'U-Bahn')}${ln(css('--regional'), 'Regional trains')}</div>
   <h3>How the times are worked out</h3>
-  <p>For ${esc(day)}: the fastest trip from the centre of each place that arrives between 8:00 and 9:00, with walking, waiting and ${city.assume.margin_min} spare minutes at every change. It uses the published timetable, so it knows nothing about delays or building works. Check a trip in your local transport app before you decide anything.</p>
+  <p>For ${esc(day)}: the fastest trip from the centre of each place that arrives between 8:00 and 9:00, with walking, waiting and ${city.assume.margin_min} spare minutes at every change. It uses the published timetable without ICE, IC and other long-distance trains, so it knows nothing about delays or building works. Check a trip in your local transport app before you decide anything.</p>
   <p>Park and ride is the drive to the station (empty roads × ${city.assume.local_factor}), ${city.assume.park_min} minutes to park and reach the platform, and the train. Driving all the way is the time on empty roads times the rush-hour factor you set under Filters.</p>
-  <h3>Prices</h3><p>${esc(priceNote() || 'The ranking uses the figures from your prices.csv.')}</p>
+  <h3>Prices</h3><p>${esc(priceNote())}</p>
   <h3>Data</h3><p class="src">
   Map, places, shops, schools, roads: © ${link('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors')}, ODbL.<br>
   Timetable: DELFI e.V. through ${link('https://gtfs.de', 'gtfs.de')}, ${link('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0')}, cut to this region.<br>

@@ -159,7 +159,7 @@ def _stations(c, boundary):
 
 
 def scores(nb, pop):
-    """Four 0-100 marks for a neighbourhood. The recipe is spelled out in docs/method.md."""
+    """Five 0-100 marks for a neighbourhood. The recipe is spelled out in docs/method.md."""
     clamp = lambda x: max(0.0, min(1.0, x))  # noqa: E731
 
     def step(metres, *bands):

@@ -50,10 +50,10 @@ It is developed on macOS. The parts it uses also exist for Linux, where it shoul
 ## What it cannot tell you
 
 - **What a flat costs today.** There is no open data on current asking prices in Germany. Rents shown are what existing tenants paid in the 2022 census: good for comparing places, too low for planning a budget. For houses, Berlin and Brandenburg publish land values, which gives a rough estimate; Bavaria does not, so buying around Munich is ranked without prices.
-- **Delays.** Times come from the published timetable, with a few spare minutes at every change.
+- **Delays.** Times come from the published timetable, with a few spare minutes at every change. Long-distance trains such as ICE and IC are left out.
 - **Traffic.** Rush hour is the empty-road time multiplied by a factor you can set.
 
-You can add prices you have found yourself: copy [prices.example.csv](prices.example.csv) to `data/<city>/prices.csv`, fill it in, and run `wohnradius prepare <city>` again. That file stays on your computer.
+You can add prices you have found yourself: copy [prices.example.csv](prices.example.csv) to `data/<city>/prices.csv`, fill it in, and run `wohnradius prepare <city>` again. The ranking uses them once there are at least five. That file stays on your computer.
 
 ## How it works
 
