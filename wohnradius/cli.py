@@ -155,6 +155,8 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     a = parser().parse_args(argv or ["serve"])
     try:
+        if os.name == "nt":
+            raise core.Problem("On Windows, install WSL and start Wohnradius inside it; see the README.")
         a.run(a)
     except core.Problem as e:
         sys.exit(f"wohnradius: {e}")

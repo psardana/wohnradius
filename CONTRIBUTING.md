@@ -22,6 +22,7 @@ The page has no build step: edit the files in `web/` and reload.
 | `wohnradius/areas.py` | address search, and the area around a workplace |
 | `wohnradius/prepare.py` | downloads and one-time set-up of an area |
 | `wohnradius/osm.py`, `gtfs.py`, `prices.py` | read the open data |
+| `wohnradius/phone.py` | lets phones in the same network open the map, with a code |
 | `wohnradius/asking.py` | reads public price pages, for private use |
 | `wohnradius/places.py` | neighbourhood figures and marks per place |
 | `wohnradius/routing.py`, `commute.py` | trips to a workplace |

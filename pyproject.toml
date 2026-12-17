@@ -12,6 +12,7 @@ dependencies = [
   "pyproj>=3.6",
   "pyvalhalla>=3.6",
   "requests>=2.31",
+  "segno>=1.6",
   "shapely>=2",
 ]
 

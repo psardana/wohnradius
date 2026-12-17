@@ -20,7 +20,7 @@ const LEG = { BUS: 'Bus', TRAM: 'Tram', FERRY: 'Ferry' };
 
 const S = { layer: 'rent', tab: 'places', sel: null, near: true, far: false, o: { rent: rank.defaults('rent'), buy: rank.defaults('buy') } };
 let index, city, work, results = [], top = [], byId = new Map(), map, ready = false;
-let way = null, pins = [], pinOn = null, message = '', status = null, poll = null;
+let phone = null, way = null, pins = [], pinOn = null, message = '', status = null, poll = null;
 
 /* ---------------------------------------------------------------- settings */
 const KEY = 'wohnradius-settings-2';
@@ -357,17 +357,24 @@ function jobHtml() {
 }
 
 function workPanel() {
-  const busy = status?.running;
+  const busy = status?.running, fixed = status?.phone; // a phone looks, the computer sets up
   let h = `<h2>Workplaces</h2><p class="sub">Every time on the map is the trip to one workplace.</p><div id="job">${jobHtml()}</div>`;
   for (const c of index.cities) for (const w of c.workplaces) {
     const on = c.id === city.id && w.slug === work.workplace.slug;
-    h += `<div class="item${on ? ' on' : ''}"><b>${esc(w.label)}</b><div class="sub">${esc(c.name)} area${w.example ? ', example' : ''}${on ? ', on the map now' : ''}</div>${on ? '' : `<div class="chips"><button class="chip" data-open="${c.id}/${w.slug}">Show</button><button class="chip" data-remove-work="${c.id}/${w.slug}"${busy ? ' disabled' : ''}>Remove</button></div>`}</div>`;
+    h += `<div class="item${on ? ' on' : ''}"><b>${esc(w.label)}</b><div class="sub">${esc(c.name)} area${w.example ? ', example' : ''}${on ? ', on the map now' : ''}</div>${on ? '' : `<div class="chips"><button class="chip" data-open="${c.id}/${w.slug}">Show</button>${fixed ? '' : `<button class="chip" data-remove-work="${c.id}/${w.slug}"${busy ? ' disabled' : ''}>Remove</button>`}</div>`}</div>`;
   }
   for (const w of busy ? [] : status?.unfinished || []) h += `<div class="item"><b>${esc(w.label)}</b><div class="sub">Not finished</div><div class="chips"><button class="chip" data-resume="${w.city}/${w.slug}">Continue set-up</button><button class="chip" data-remove-work="${w.city}/${w.slug}">Remove</button></div></div>`;
   const day = new Date(work.day + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  if (fixed) return `${h}<p class="sub">To add a workplace or update the timetable, use Wohnradius on the computer.</p>`;
   return `${h}${messageHtml()}<p style="margin-top:18px"><button class="btn" data-add${busy ? ' disabled' : ''}>Add a workplace</button></p>
   <h3>Keep it up to date</h3><p class="sub">Times use the timetable of ${day}, place data is from ${esc(city.built)}. Updating fetches the current timetable and prices for this workplace.</p>
-  <p><button class="chip" data-refresh${busy ? ' disabled' : ''}>Update timetable and prices</button></p>`;
+  <p><button class="chip" data-refresh${busy ? ' disabled' : ''}>Update timetable and prices</button></p>
+  <h3>On your phone</h3>${phoneHtml()}`;
+}
+function phoneHtml() {
+  if (!phone?.on) return '<p class="sub">See this map on a phone in the same Wi-Fi. Only phones that scan the code get in.</p><p><button class="chip" data-phone="on">Open on my phone</button></p>';
+  return `<div class="qr">${phone.svg}</div><p class="sub">Scan this with the phone's camera. The phone has to be in the same Wi-Fi, and this computer has to stay on. Anyone who scans the code can see your workplaces and listings.</p>
+  <p><button class="chip" data-phone="off">Close it for all phones</button></p>`;
 }
 
 function minePanel() {
@@ -496,6 +503,7 @@ document.addEventListener('click', (e) => {
   else if (d.open) openWork(d.open);
   else if ('add' in d) addWorkplace();
   else if (d.resume) { const [c, slug] = d.resume.split('/'); act(async () => { await post('api/workplaces/resume', { city: c, slug }); await watchJob(); }); }
+  else if (d.phone) act(async () => { phone = await post('api/phone', { on: d.phone === 'on' }); }).then(() => $('.qr')?.scrollIntoView({ block: 'center' }));
   else if ('refresh' in d) act(async () => { await post('api/workplaces/refresh', { city: city.id, slug: work.workplace.slug }); await watchJob(); });
   else if (d.removeWork) {
     const [c, slug] = d.removeWork.split('/');
@@ -551,6 +559,7 @@ async function start() {
   index = await getJson('data/index.json').catch(() => null);
   if (!index?.demo) status = await getJson('api/status').catch(() => null);
   const offered = index?.cities.filter((c) => c.workplaces.length) || [];
+  if (!offered.length && status?.phone) throw new Error('No workplace is set up yet. Add one on the computer, then reload this page.');
   if (!offered.length) return setup({ status: status || { unfinished: [] }, canClose: false, done: (path) => { location.hash = `#${path}/rent`; location.reload(); } });
   document.body.className = '';
   const [cid, slug, layer, place] = location.hash.slice(1).split('/');
@@ -566,6 +575,7 @@ async function start() {
   if (place) S.sel = +place;
   refresh();
   if (!index.demo) watchJob();
+  if (status && !status.phone) getJson('api/phone').then((x) => { phone = x; if (S.tab === 'work' && !S.sel) render(); }).catch(() => {});
   await drawMap();
   const sel = S.sel && byId.get(S.sel);
   if (sel) flyTo(sel.place.lon, sel.place.lat, 11);

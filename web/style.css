@@ -179,3 +179,5 @@ code{background:var(--ground);border-radius:6px;padding:10px 12px;display:block;
   .name{margin-bottom:28px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.qr{width:210px;margin:10px 0}
+.qr svg{display:block;width:100%;height:auto}

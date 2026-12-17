@@ -1,6 +1,7 @@
 """A small local web server for the page: static files, saved workplaces and pinned listings.
 
-It listens on this computer only. There is no login, so do not expose it to a network.
+It listens on this computer only. There is no login, so do not expose it to a network;
+phone.py is the way in for phones.
 """
 
 import functools
@@ -28,6 +29,7 @@ _job = {"process": None, "about": {}}
 _found = {}
 _driving = {}
 _router_used = 0.0
+_port = 8712
 
 
 # ---------------------------------------------------------------- the router
@@ -248,7 +250,14 @@ def drive_route(d):
         return _driving[c["id"]].route((place["lat"], place["lon"]), (end["lat"], end["lon"]))
 
 
+def switch_phone(d):
+    from . import phone
+
+    return phone.switch(d, _port + 1)
+
+
 ACTIONS = {
+    "/api/phone": switch_phone,
     "/api/route": drive_route,
     "/api/find": find_address,
     "/api/outlook": look_ahead,
@@ -317,8 +326,12 @@ class App(Static):
         path, _, query = self.path.partition("?")
         if path == "/api/status":
             return self._json(status())
-        if path == "/api/pins":
+        if path in ("/api/pins", "/api/phone"):
             try:
+                if path == "/api/phone":
+                    from . import phone
+
+                    return self._json(phone.state())
                 return self._json(pins(query.removeprefix("city=")))
             except Problem as e:
                 return self._json({"error": str(e)}, 400)
@@ -356,6 +369,8 @@ def make_server(port, folder=None):
 
 
 def serve(port, folder=None, show=False):
+    global _port
+    _port = port
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         httpd = make_server(port, folder)
@@ -365,6 +380,12 @@ def serve(port, folder=None, show=False):
         if not (core.WEB / "data" / "index.json").exists():
             site.index_file(core.WEB / "data")
         threading.Thread(target=_stop_when_idle, daemon=True).start()
+        from . import phone
+
+        try:
+            phone.resume()
+        except Problem as e:
+            print(f"Not open for phones: {e}", flush=True)
     print(f"Map on http://localhost:{port}  (Ctrl+C stops it)", flush=True)
     if show:
         webbrowser.open(f"http://localhost:{port}")

@@ -14,7 +14,9 @@ Listing sites start from a flat and tell you how far it is. This starts from you
 
 ## Quick start
 
-You need Python 3.11 or newer, about 10 GB of free disk space, and two small tools: [osmium-tool](https://osmcode.org/osmium-tool/) and [pmtiles](https://github.com/protomaps/go-pmtiles/releases) (macOS: `brew install osmium-tool pmtiles`).
+It runs on Macs with Apple silicon and on Linux. On Windows, use it inside [WSL](https://learn.microsoft.com/windows/wsl/install), Windows' built-in Linux; this has not been tested yet, and opening the map on a phone may need extra network settings there. For Macs with an Intel processor there is no ready-made timetable router; you would have to build [MOTIS](https://github.com/motis-project/motis) yourself.
+
+You need Python 3.11 or newer, about 10 GB of free disk space, and two small tools: [osmium-tool](https://osmcode.org/osmium-tool/) and [pmtiles](https://github.com/protomaps/go-pmtiles/releases) (macOS: `brew install osmium-tool pmtiles`; Debian and Ubuntu: `sudo apt install osmium-tool`, and pmtiles from its download page).
 
 ```bash
 git clone https://github.com/psardana/wohnradius.git
@@ -25,6 +27,8 @@ python3 -m venv .venv
 ```
 
 The last command opens the page in your browser and asks where you work. This repository holds no data: your computer downloads the map and timetables for your area, a few hundred megabytes to about 1.5 GB, and prepares them. Most of the first set-up is downloading, and the free map server is sometimes slow, so allow about an hour. It can be interrupted and continues where it stopped. A second workplace in the same area takes a minute or two.
+
+To look at the map on your phone, choose "Open on my phone" under Workplaces and scan the code. The phone has to be in the same Wi-Fi and the computer has to stay on. Only browsers that scanned the code get in, but the connection is not encrypted, so use it at home and not in a public Wi-Fi.
 
 The free timetable covers about a month. To fetch a new one, use "Update timetable and prices" under Workplaces.
 
