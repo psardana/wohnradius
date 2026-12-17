@@ -1,4 +1,6 @@
-# Adding a city
+# Adding a ready-made city
+
+You do not need this for your own workplace: the page sets up any area in Germany by itself. A ready-made city adds example workplaces for the demo, and counts trains towards that city instead of all trains at a station.
 
 A city is one file: `cities/<id>.json`. Copy `cities/munich.json` and change these fields.
 
@@ -6,10 +8,9 @@ A city is one file: `cities/<id>.json`. Copy `cities/munich.json` and change the
 | --- | --- |
 | `name` | name on the page |
 | `centre` | latitude, longitude |
-| `admin` | name and `admin_level` of the city's boundary in OpenStreetMap: 6 for most large cities, 4 for Berlin and Hamburg |
+| `admin` | `name` and `level` (OpenStreetMap's `admin_level`) of the city's boundary: 6 for most large cities, 4 for Berlin and Hamburg |
 | `state` | federal state, in German |
 | `holiday_region` | `DE-` and the state's code, for example `DE-HE` |
-| `airport` | latitude, longitude of the airport whose noise matters |
 | `osm_sources` | [Geofabrik](https://download.geofabrik.de/europe/germany.html) extracts that cover the region, such as `hessen` or `bayern/oberbayern` |
 | `data_bbox` | west, south, east, north of the data to keep: about 65 km or more around the centre |
 | `map_bounds` | west, south, east, north of the visible map |

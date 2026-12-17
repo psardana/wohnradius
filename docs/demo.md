@@ -3,8 +3,7 @@
 `wohnradius demo` writes a static copy of the page to `site/`. It holds only the example workplaces from `cities/*.json`. Workplaces you added, pinned listings and your own prices are left out.
 
 ```bash
-wohnradius examples munich
-wohnradius examples berlin
+wohnradius examples munich      # and berlin, hamburg, stuttgart
 wohnradius demo
 wohnradius serve --folder site
 ```

@@ -1,7 +1,7 @@
 [project]
 name = "wohnradius"
-version = "0.1.0"
-description = "Rank places to live by the commute to your workplace, on open data"
+version = "0.2.0"
+description = "Rank places to live by the commute to your workplace, anywhere in Germany"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
