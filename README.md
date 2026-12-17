@@ -4,6 +4,8 @@
 
 Listing sites start from a flat and tell you how far it is. This starts from your workplace and shows you the places you might not have thought of, before you look at a single listing.
 
+**[Try the demo](https://psardana.github.io/wohnradius/)** with 15 example workplaces in Berlin, Hamburg, Munich and Stuttgart.
+
 ![Map of Hamburg with ranked places and the trip from one of them](docs/screenshot.jpg)
 
 - **Door-to-door times for every place**, not circles on a map: walking, waiting, changes, park and ride, and driving at rush hour. Every trip is drawn to scale, so you see at a glance whether 35 minutes are one train or three changes.
