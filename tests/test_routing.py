@@ -140,3 +140,15 @@ def test_a_reused_process_number_is_left_alone(tmp_path, monkeypatch):
         assert other.poll() is None
     finally:
         other.kill()
+
+
+def test_the_packed_line_and_the_main_roads():
+    assert routing.decode("_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI") == [[-120.2, 38.5], [-120.95, 40.7], [-126.453, 43.252]]
+    steps = [
+        {"length": 2.0},
+        {"street_names": ["Landsberger Straße", "B 2"], "length": 1.4},
+        {"street_names": ["A 96"], "length": 20.2},
+        {"street_names": ["E 54", "A 96"], "length": 3.0},
+        {"street_names": ["B 17"], "length": 0.3},
+    ]
+    assert routing.main_roads(steps) == [["B 2", 1], ["A 96", 23]]

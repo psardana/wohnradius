@@ -6,7 +6,7 @@
   --ink:#14202e;--muted:#55636f;--line:#d9e0e6;--ground:#edf1f4;--paper:#fff;
   --sign:#16408f;--sign-soft:#e6ecf8;--poster:#ffd200;
   --t1:#00573f;--t2:#1f8f5f;--t3:#79b65a;--t4:#dd9a1c;--t5:#c8502b;--near:#a8705a;--far:#8d99a4;
-  --sbahn:#3c8a38;--ubahn:#1c62ae;--rail:#a8261c;--regional:#a8261c;--tram:#c8102e;--bus:#9a2c84;--car:#46525e;--walk:#8d99a4;
+  --sbahn:#3c8a38;--ubahn:#1c62ae;--rail:#a8261c;--regional:#a8261c;--tram:#c8102e;--bus:#9a2c84;--car:#46525e;--road:#7d8b99;--walk:#8d99a4;
   --panel:452px;--safe-b:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box}

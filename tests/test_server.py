@@ -83,8 +83,9 @@ def test_the_demo_holds_nothing_personal(home):
     osm_dir.mkdir()
     import gzip
 
-    with gzip.open(osm_dir / "rail.json.gz", "wt") as f:
-        f.write("[]")
+    for layer in ("rail", "roads"):
+        with gzip.open(osm_dir / f"{layer}.json.gz", "wt") as f:
+            f.write("[]")
     (home / "data" / "munich" / "prices.csv").write_text(
         "town,place,rent_eur_m2,house_eur,note\nMarkt,,99,,secret note\n"
     )

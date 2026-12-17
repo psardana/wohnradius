@@ -49,6 +49,15 @@ def city_file(c, out, demo=False):
                 }
             )
     core.save_compact(collection(rail), out / c["id"] / "rail.geojson")
+    roads = [
+        {
+            "type": "Feature",
+            "properties": {"ref": (r["ref"] or "").split(";")[0].strip()},
+            "geometry": {"type": "LineString", "coordinates": r["pts"]},
+        }
+        for r in osm.load(c["id"], "roads")
+    ]
+    core.save_compact(collection(roads), out / c["id"] / "roads.geojson")
     core.save_compact(
         collection(
             [

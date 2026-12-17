@@ -320,3 +320,44 @@ class Driving:
         r = json.loads(r) if isinstance(r, str) else r
         cells = r["sources_to_targets"][0]
         return [(c["time"] / 60, c["distance"]) if c.get("time") is not None else None for c in cells]
+
+    def route(self, origin, target):
+        """The fastest way on empty roads: its line and the main roads it uses, in order."""
+        near = {"radius": SNAP_M, "minimum_reachability": 50}
+        q = {
+            "locations": [{"lat": p[0], "lon": p[1], **near} for p in (origin, target)],
+            "costing": "auto",
+            "units": "kilometers",
+        }
+        try:
+            r = self.actor.route(json.dumps(q))
+        except Exception:  # noqa: BLE001 - as above
+            raise Problem("No way by road was found.") from None
+        leg = (json.loads(r) if isinstance(r, str) else r)["trip"]["legs"][0]
+        return {"line": decode(leg["shape"]), "roads": main_roads(leg["maneuvers"])}
+
+
+def main_roads(maneuvers):
+    """[[name, km]] for motorways and federal roads, in the order they are first used; short bits are left out."""
+    length = {}
+    for m in maneuvers:
+        for name in m.get("street_names", []):
+            if re.fullmatch(r"[AB] ?\d+[a-z]?", name):
+                length[name] = length.get(name, 0) + m["length"]
+                break
+    return [[name, round(n)] for name, n in length.items() if n >= 1]
+
+
+def decode(shape):
+    """Valhalla's packed line, as [lon, lat] points."""
+    out, value, shift, at, n = [], 0, 0, [0, 0], 0
+    for ch in shape:
+        b = ord(ch) - 63
+        value |= (b & 31) << shift
+        shift += 5
+        if b < 32:
+            at[n % 2] += ~(value >> 1) if value & 1 else value >> 1
+            value, shift, n = 0, 0, n + 1
+            if n % 2 == 0:
+                out.append([round(at[1] / 1e6, 5), round(at[0] / 1e6, 5)])
+    return out

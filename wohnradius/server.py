@@ -26,6 +26,7 @@ _lock = threading.Lock()
 _router = threading.Lock()
 _job = {"process": None, "about": {}}
 _found = {}
+_driving = {}
 _router_used = 0.0
 
 
@@ -230,7 +231,25 @@ def remove_pin(d):
     return {"ok": True}
 
 
+def drive_route(d):
+    """The way by car from a place to the workplace, or to the station where the car is left."""
+    c = core.city(str(d.get("city")))
+    w = core.workplace(c["id"], str(d.get("workplace")))
+    b = commute.base(c["id"])
+    place = next((p for p in b["places"] if p["id"] == d.get("place")), None)
+    station = d.get("station")
+    end = next((s for s in b["stations"] if s["name"] == station), None) if station else w
+    if not place or not end:
+        raise Problem("This place is not on the map any more. Load the page again.")
+    with _lock:  # the engine answers one question at a time
+        if c["id"] not in _driving:
+            _driving.clear()
+            _driving[c["id"]] = routing.Driving(c["id"])
+        return _driving[c["id"]].route((place["lat"], place["lon"]), (end["lat"], end["lon"]))
+
+
 ACTIONS = {
+    "/api/route": drive_route,
     "/api/find": find_address,
     "/api/outlook": look_ahead,
     "/api/workplaces": add_workplace,

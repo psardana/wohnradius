@@ -13,7 +13,8 @@ The travel day is the next Tuesday outside the state's school holidays that the 
 - **Public transport** [`routing.py`]: the fastest trip arriving between 8:00 and 9:00, from the place's centre to the workplace, with up to 20 minutes of walking at each end. 3 minutes are added at every change. If nothing arrives in that hour, the fastest earlier arrival counts. ICE, IC, night and private long-distance trains are left out [`gtfs.py`], because commuter tickets do not cover them, so a town on a fast line can look further away than it is.
 - **Back**: the fastest trip for someone leaving at 17:30, and the last trip that gets home by 3:30 at night.
 - **Park and ride** [`commute.py`]: for the ten nearest stations within 20 km, the drive on empty roads × 1.2, plus 8 minutes to park and reach the platform, plus the trip from the station. A station without mapped parking has to be 4 minutes faster to be chosen. Places inside the city get no park and ride.
-- **Driving**: the time on empty roads × a factor, 1.5 unless you change it. **This factor is an assumption**, not a measurement: there is no open traffic data. Compare one drive you know and adjust the slider.
+- **ICE, IC and other long-distance trains** are left out, because local tickets and the Deutschlandticket do not cover them. Within 55 km they hardly matter: in a test for two workplaces in Munich, adding them brought no further place under 60 minutes.
+- **Driving**: the fastest way, motorways included; the map draws it when you open a place. It counts the time on empty roads × a factor, 1.5 unless you change it. **This factor is an assumption**, not a measurement: there is no open traffic data. Compare one drive you know and adjust the slider.
 
 A trip without a car counts as the best one if it is at most 3 minutes slower than park and ride, or 5 minutes slower than driving.
 

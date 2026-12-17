@@ -20,7 +20,7 @@ const LEG = { BUS: 'Bus', TRAM: 'Tram', FERRY: 'Ferry' };
 
 const S = { layer: 'rent', tab: 'places', sel: null, near: true, far: false, o: { rent: rank.defaults('rent'), buy: rank.defaults('buy') } };
 let index, city, work, results = [], top = [], byId = new Map(), map, ready = false;
-let pins = [], pinOn = null, message = '', status = null, poll = null;
+let way = null, pins = [], pinOn = null, message = '', status = null, poll = null;
 
 /* ---------------------------------------------------------------- settings */
 const KEY = 'wohnradius-settings-2';
@@ -87,14 +87,21 @@ async function drawMap() {
   const src = (id, data) => map.addSource(id, { type: 'geojson', data });
   src('rail', `data/${city.id}/rail.geojson`);
   src('stations', `data/${city.id}/stations.geojson`);
+  src('roads', `data/${city.id}/roads.geojson`);
+  src('route', collection([]));
   src('places', placesGeo());
   src('pins', pinsGeo());
   src('work', point(work.workplace.lon, work.workplace.lat, {}));
+  // motorways and fast main roads: only while a way of travelling by car is switched on
+  map.addLayer({ id: 'roads', type: 'line', source: 'roads', layout: { 'line-join': 'round' }, paint: { 'line-color': css('--road'), 'line-width': at(1.6, 5) } });
+  map.addLayer({ id: 'roads-label', type: 'symbol', source: 'roads', filter: ['!=', ['get', 'ref'], ''], layout: { ...font, 'symbol-placement': 'line', 'symbol-spacing': 320, 'text-field': ['get', 'ref'], 'text-size': 11.5 }, paint: { 'text-color': css('--car'), 'text-halo-color': '#fff', 'text-halo-width': 2.5 } });
   const line = (cls, a, b, dash) => map.addLayer({ id: cls, type: 'line', source: 'rail', filter: ['==', ['get', 'cls'], cls],
     paint: { 'line-color': css('--' + cls), 'line-width': at(a, b), ...(dash && { 'line-dasharray': dash }) } });
   line('regional', 1.2, 3, [4, 1.2]);
   line('ubahn', 1.2, 3);
   line('sbahn', 1.8, 4.2);
+  map.addLayer({ id: 'route-edge', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': css('--ink'), 'line-width': at(6, 9) } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': css('--poster'), 'line-width': at(3.5, 6) } });
   map.addLayer({ id: 'stations', type: 'circle', source: 'stations', minzoom: 9.5, paint: { 'circle-radius': at(2, 4.5), 'circle-color': '#fff', 'circle-stroke-color': ['case', ['get', 'urban'], css('--sbahn'), css('--regional')], 'circle-stroke-width': 1.6 } });
   map.addLayer({ id: 'places-sel', type: 'circle', source: 'places', filter: ['==', ['get', 'sel'], 1], paint: { 'circle-radius': 17, 'circle-color': css('--poster'), 'circle-stroke-color': css('--ink'), 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'places', type: 'circle', source: 'places', layout: { 'circle-sort-key': ['-', ['get', 'rank'], ['*', 100, ['min', 1, ['get', 'rank']]]] }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, ['*', ['get', 'r'], 0.65], 12, ['*', ['get', 'r'], 1.25]], 'circle-color': ['case', ['==', ['get', 'st'], 'near'], '#fff', ['get', 'c']], 'circle-stroke-color': ['case', ['==', ['get', 'st'], 'near'], ['get', 'c'], '#fff'], 'circle-stroke-width': ['case', ['==', ['get', 'st'], 'near'], 1.8, 1.5] } });
@@ -123,7 +130,34 @@ function draw() {
   if (!ready) return;
   map.getSource('places').setData(placesGeo());
   map.getSource('pins').setData(pinsGeo());
+  const byCar = opts().modes.some((m) => m !== 'transit');
+  for (const l of ['roads', 'roads-label']) map.setLayoutProperty(l, 'visibility', byCar ? 'visible' : 'none');
+  drawRoute();
 }
+/** The drive of the open place, to work or to the station where the car is left. */
+let routeOn = '';
+async function drawRoute() {
+  const r = S.sel && byId.get(S.sel), car = r && !index.demo && r.trip.mode !== 'transit';
+  const station = car && r.trip.mode === 'pr' ? work.places[S.sel].pr.st : undefined;
+  const key = car ? `${S.sel}/${station || ''}` : '';
+  if (key !== routeOn) {
+    routeOn = key;
+    map.getSource('route').setData(collection([]));
+    way = null;
+    if (car) {
+      const found = await post('api/route', { city: city.id, workplace: work.workplace.slug, place: S.sel, station }).catch(() => null);
+      if (key !== routeOn || !found) return;
+      way = found;
+      map.getSource('route').setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: way.line }, properties: {} });
+      const x = way.line.map((p) => p[0]), y = way.line.map((p) => p[1]), b = pad().bottom;
+      map.stop(); // the move to the place may still be under way
+      map.setPadding(pad());
+      map.fitBounds([[Math.min(...x), Math.min(...y)], [Math.max(...x), Math.max(...y)]], { padding: { top: 50, left: 50, right: 50, bottom: b ? 30 : 50 }, maxZoom: 13 });
+    }
+  }
+  if ($('#way')) $('#way').textContent = wayText();
+}
+const wayText = () => (way?.roads.length ? `Fastest by ${way.roads.map(([name, n]) => `${name} (${n} km)`).join(', ')}` : '');
 const pad = () => ({ top: 0, left: 0, right: 0, bottom: narrow() ? innerHeight * 0.56 : 0 });
 function flyTo(lon, lat, zoom) {
   if (ready) map.easeTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), zoom), padding: pad() });
@@ -261,7 +295,7 @@ function placePanel(r) {
   <section class="trip"><div class="big num">${r.trip.t}<small> min</small></div>
   <div>${MODES[r.trip.mode]} to ${esc(work.workplace.label)}${over > 0 ? `, <b>${over} min over your limit</b>` : ''}</div>
   ${strip(t, r.trip.mode, full, true)}
-  ${r.trip.mode === 'transit' ? `${legList(t.pt)}<div>Leave ${t.pt.dep}, arrive ${t.pt.arr}, ${plural(t.pt.ch, 'change')}</div>` : r.trip.mode === 'pr' ? `<div style="margin-top:10px">Drive ${t.pr.drive} min to ${esc(t.pr.st)} (${t.pr.km} km), ${city.assume.park_min} min to park, then ${t.pr.train} min by train</div>` : `<div style="margin-top:10px">${t.car.km} km, ${t.car.free} min on empty roads × ${o.rush} for rush hour</div>`}</section>`;
+  ${r.trip.mode === 'transit' ? `${legList(t.pt)}<div>Leave ${t.pt.dep}, arrive ${t.pt.arr}, ${plural(t.pt.ch, 'change')}</div>` : r.trip.mode === 'pr' ? `<div style="margin-top:10px">Drive ${t.pr.drive} min to ${esc(t.pr.st)} (${t.pr.km} km), ${city.assume.park_min} min to park, then ${t.pr.train} min by train</div>` : `<div style="margin-top:10px">${t.car.km} km, ${t.car.free} min on empty roads × ${o.rush} for rush hour</div>`}${r.trip.mode === 'transit' ? '' : `<div id="way">${esc(wayText())}</div>`}</section>`;
   if (t.pt && r.trip.mode !== 'transit') h += `<details><summary>Public transport, ${t.pt.t} min</summary>${strip(t.pt ? t : {}, 'transit', Math.max(full, t.pt.t), true)}${legList(t.pt)}<p class="sub">Leave ${t.pt.dep}, arrive ${t.pt.arr}</p></details>`;
   if (t.pr && r.trip.mode !== 'pr') h += row('Park and ride', `${t.pr.t} min via ${esc(t.pr.st)}<small>${t.pr.drive} min drive, ${city.assume.park_min} min to park, ${t.pr.train} min onward</small>`);
   if (t.car && r.trip.mode !== 'drive') h += row('By car', `about ${rank.driveMin(t.car, o.rush)} min at rush hour<small>${t.car.km} km, ${t.car.free} min on empty roads × ${o.rush}</small>`);
@@ -358,10 +392,10 @@ function aboutPanel() {
   const dot = (c, t) => `<span class="dot" style="--c:${c}"></span><span>${t}</span>`, ln = (c, t) => `<span class="ln" style="--c:${c}"></span><span>${t}</span>`;
   const day = new Date(work.day + 'T12:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const link = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
-  return `<h2>About this map</h2><h3>Legend</h3><div class="legend">${dot(css('--t1'), 'up to 25 min')}${dot(css('--t2'), '26–30 min')}${dot(css('--t3'), '31–35 min')}${dot(css('--t4'), '36–40 min')}${dot(css('--t5'), 'over 40 min')}${dot(css('--poster'), 'your workplace')}<span class="dot ring" style="--c:var(--near)"></span><span>up to 10 min over your limit</span>${dot(css('--far'), 'further out')}${ln(css('--sbahn'), 'S-Bahn')}${ln(css('--ubahn'), 'U-Bahn')}${ln(css('--regional'), 'Regional trains')}</div>
+  return `<h2>About this map</h2><h3>Legend</h3><div class="legend">${dot(css('--t1'), 'up to 25 min')}${dot(css('--t2'), '26–30 min')}${dot(css('--t3'), '31–35 min')}${dot(css('--t4'), '36–40 min')}${dot(css('--t5'), 'over 40 min')}${dot(css('--poster'), 'your workplace')}<span class="dot ring" style="--c:var(--near)"></span><span>up to 10 min over your limit</span>${dot(css('--far'), 'further out')}${ln(css('--sbahn'), 'S-Bahn')}${ln(css('--ubahn'), 'U-Bahn')}${ln(css('--regional'), 'Regional trains')}${ln(css('--road'), 'Motorways and fast main roads, while a car is part of the trip')}${index.demo ? '' : ln(css('--poster'), 'the drive from the place you opened')}</div>
   <h3>How the times are worked out</h3>
   <p>For ${esc(day)}: the fastest trip from the centre of each place that arrives between 8:00 and 9:00, with walking, waiting and ${city.assume.margin_min} spare minutes at every change. It uses the published timetable without ICE, IC and other long-distance trains, so it knows nothing about delays or building works. Check a trip in your local transport app before you decide anything.</p>
-  <p>Park and ride is the drive to the station (empty roads × ${city.assume.local_factor}), ${city.assume.park_min} minutes to park and reach the platform, and the train. Driving all the way is the time on empty roads times the rush-hour factor you set under Filters.</p>
+  <p>Park and ride is the drive to the station (empty roads × ${city.assume.local_factor}), ${city.assume.park_min} minutes to park and reach the platform, and the train. Driving uses the fastest way, motorways included. Driving all the way is the time on empty roads times the rush-hour factor you set under Filters.</p>
   <h3>Prices</h3><p>${esc(priceNote())}</p>${kindOf() === 'asking' ? '<p class="src">Current asking prices were read from miet-check.de, aktuelle-grundstueckspreise.de and ohne-makler.net for your own use. Please do not publish them.</p>' : ''}
   <h3>Data</h3><p class="src">
   Map, places, shops, schools, roads: © ${link('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors')}, ODbL.<br>
