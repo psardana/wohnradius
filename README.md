@@ -16,7 +16,7 @@ Listing sites start from a flat and tell you how far it is. This starts from you
 
 It runs on Macs with Apple silicon and on Linux. On Windows, use it inside [WSL](https://learn.microsoft.com/windows/wsl/install), Windows' built-in Linux; this has not been tested yet, and opening the map on a phone may need extra network settings there. For Macs with an Intel processor there is no ready-made timetable router; you would have to build [MOTIS](https://github.com/motis-project/motis) yourself.
 
-You need Python 3.11 or newer, about 10 GB of free disk space, and two small tools: [osmium-tool](https://osmcode.org/osmium-tool/) and [pmtiles](https://github.com/protomaps/go-pmtiles/releases) (macOS: `brew install osmium-tool pmtiles`; Debian and Ubuntu: `sudo apt install osmium-tool`, and pmtiles from its download page).
+You need Python 3.12 or newer, about 10 GB of free disk space, and two small tools: [osmium-tool](https://osmcode.org/osmium-tool/) and [pmtiles](https://github.com/protomaps/go-pmtiles/releases) (macOS: `brew install osmium-tool pmtiles`; Debian and Ubuntu: `sudo apt install osmium-tool`, and pmtiles from its download page).
 
 ```bash
 git clone https://github.com/psardana/wohnradius.git

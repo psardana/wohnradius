@@ -3,7 +3,7 @@ name = "wohnradius"
 version = "0.2.0"
 description = "Rank places to live by the commute to your workplace, anywhere in Germany"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
