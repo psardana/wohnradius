@@ -12,7 +12,6 @@
   "examples": [
     {"slug": "hauptbahnhof", "label": "Munich central station", "lat": 48.1402, "lon": 11.5600},
     {"slug": "garching", "label": "Garching research campus", "lat": 48.2650, "lon": 11.6713},
-    {"slug": "werksviertel", "label": "Werksviertel, Ostbahnhof", "lat": 48.1245, "lon": 11.6075},
     {"slug": "parkstadt-schwabing", "label": "Parkstadt Schwabing", "lat": 48.1790, "lon": 11.5960},
     {"slug": "airport", "label": "Munich Airport", "lat": 48.3538, "lon": 11.7861}
   ]
